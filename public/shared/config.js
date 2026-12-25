@@ -35,7 +35,13 @@ export const WEAPONS = [
   { name: 'Repeater', every: 0.125, dmg: 13, speed: 36, range: 23, spread: 0.035, pellets: 1, ammo: Infinity, max: Infinity, box: 0 },
   { name: 'Scattergun', every: 0.72, dmg: 15, speed: 32, range: 12, spread: 0.3, pellets: 9, ammo: 10, max: 40, box: 8, pierce: 1 },
   { name: 'Thunderpipe', every: 1, dmg: 95, speed: 21, range: 22, spread: 0.01, pellets: 1, ammo: 3, max: 12, box: 3, blast: 3.7 },
+  // cuts everyone within reach at once, goes through shields and burns bolts out of the air
+  { name: 'Plasma saber', every: 0.42, dmg: 36, range: 2.6, arc: 1.15, ammo: Infinity, max: Infinity, box: 0 },
 ];
+export const SABER = 3;
+export const SPEED_SABER = 6.4; // while swinging it
+export const COMBO_TIME = 0.8; // swings closer together than this belong together, and every third goes all the way round
+export const SPIN_DMG = 1.5; // times the damage of a plain swing
 
 // --- the bell on a warden's back
 export const TOLL_RADIUS = 8.5;

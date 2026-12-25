@@ -58,6 +58,7 @@ export class Effects {
     this.rings = [];
     this.pots = [];
     this.marks = [];
+    this.arcs = [];
     this.shake = 0;
     this.smoke = new Dots(scene, 420, false);
     this.sparks = new Dots(scene, MAX_SPARKS, true);
@@ -140,6 +141,13 @@ export class Effects {
     this.bolts.push({ x, z, dx, dz, a, speed, left: reach(x, z, dx, dz, range), wall: reach(x, z, dx, dz, range) < range - 0.01, gone: 0, foe, look, ahead, end });
   }
 
+  /** Takes a foe's bolt that was cut out of the air off the picture. */
+  douse(x, z) {
+    let best = -1, near = 2.5;
+    this.bolts.forEach((b, i) => { const d = Math.hypot(b.x - x, b.z - z); if (b.foe && d < near) { near = d; best = i; } });
+    if (best >= 0) this.bolts.splice(best, 1);
+  }
+
   break(x, z, a, k = 1, colors = [0xb85c34, 0x8a4028, 0xd07a4a, 0x9a7434], n = 13) {
     for (let i = 0; i < n; i++) {
       if (this.shards.length >= MAX_SHARDS) this.shards.shift();
@@ -170,6 +178,29 @@ export class Effects {
     m.renderOrder = 3;
     this.scene.add(m);
     this.rings.push({ m, t: 0, all: t });
+  }
+
+  /** The burning trail of a saber. who: { x, z } to stay with; way: 1 or -1, the direction of the swing. */
+  slash(who, a, r, arc, way, spin) {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { k: { value: 0 }, a: { value: a }, arc: { value: spin ? 3.14 : arc + 0.2 }, way: { value: way } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec2 u; void main(){ u = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform float k, a, arc, way; varying vec2 u;
+        void main(){
+          float d = length(u), off = mod(atan(u.y, u.x) - a + 3.14159, 6.28318) - 3.14159, s = (off * way + arc) / (2. * arc); // 0 where the swing starts, 1 where it ends
+          float head = 1. - pow(1. - min(1., k * 1.3), 2.2), // keeps up with the blade in actors.js
+             tail = smoothstep(head - .75, head, s) * step(s, head) * step(0., s);
+          float rag = .9 + .07 * sin(off * 23.) + .04 * sin(off * 51. + 2.), rim = smoothstep(rag, rag - .06, d) * smoothstep(.3, .92, d);
+          float heat = tail * rim * (1. - k);
+          gl_FragColor = vec4(mix(vec3(1., .26, .04), vec3(1., .78, .42), smoothstep(.55, 1., tail * rim)) * heat * 1.25, 1.); // added to what is there
+        }`,
+    });
+    const m = new THREE.Mesh(this.ringGeo, mat);
+    m.position.set(who.x, 1.05, who.z);
+    m.scale.setScalar(r * 1.12);
+    m.renderOrder = 6;
+    this.scene.add(m);
+    this.arcs.push({ m, who, t: 0, all: spin ? 0.36 : 0.27 });
   }
 
   /** A warning on the ground that fills up until something lands there. */
@@ -217,7 +248,7 @@ export class Effects {
     this.stainMesh.count = 0;
     this.smoke.list = [];
     this.sparks.list = [];
-    for (const list of [this.rings, this.marks, this.pots]) { for (const o of list) this.scene.remove(o.m); list.length = 0; }
+    for (const list of [this.rings, this.marks, this.pots, this.arcs]) { for (const o of list) this.scene.remove(o.m); list.length = 0; }
   }
 
   /** meets(x, z, dx, dz, step, foe) tells how far along the step a bolt runs into someone, or -1. */
@@ -269,6 +300,7 @@ export class Effects {
 
     const ripe = (list, each) => { for (let i = list.length - 1; i >= 0; i--) { const o = list[i]; o.t += dt; if (o.t >= o.all) { this.scene.remove(o.m); o.m.material.dispose?.call(list === this.pots ? { dispatchEvent() {} } : o.m.material); list.splice(i, 1); } else each(o, o.t / o.all); } };
     ripe(this.rings, (o, k) => { o.m.material.uniforms.k.value = k; });
+    ripe(this.arcs, (o, k) => { o.m.material.uniforms.k.value = k; o.m.position.set(o.who.x, 1.05, o.who.z); });
     ripe(this.marks, (o, k) => { o.m.material.uniforms.k.value = k; });
     ripe(this.pots, (o, k) => {
       o.m.position.set(o.from.x + (o.to.x - o.from.x) * k, 1.6 * (1 - k) + Math.sin(k * Math.PI) * 4.2, o.from.z + (o.to.z - o.from.z) * k);

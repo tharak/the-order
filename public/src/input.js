@@ -3,7 +3,7 @@ import { clamp } from '../shared/math.js';
 
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'dash', ShiftLeft: 'dash', KeyF: 'toll', KeyE: 'toll', KeyQ: 'order', Digit1: 'w0', Digit2: 'w1', Digit3: 'w2', KeyR: 'swap',
+  Space: 'dash', ShiftLeft: 'dash', KeyF: 'toll', KeyE: 'toll', KeyQ: 'order', Digit1: 'w0', Digit2: 'w1', Digit3: 'w2', Digit4: 'w3', KeyV: 'w3', KeyR: 'swap',
 };
 
 export class Input {
@@ -134,9 +134,9 @@ export class Input {
       if (g) { this.yaw = Math.atan2(g.z - me.z, g.x - me.x); d = Math.hypot(g.x - me.x, g.z - me.z); }
       fire = this.mouse.down;
     }
-    const has = (w) => w === 0 || ammo[w] > 0;
-    for (const w of [0, 1, 2]) if (o[`w${w}`] && has(w)) this.weapon = w;
-    if (o.swap || o.back) { const s = o.back ? 2 : 1; let w = (this.weapon + s) % 3; while (!has(w)) w = (w + s) % 3; this.weapon = w; }
+    const has = (w) => ammo[w] > 0, all = ammo.length;
+    for (let w = 0; w < all; w++) if (o[`w${w}`] && has(w)) this.weapon = w;
+    if (o.swap || o.back) { const s = o.back ? all - 1 : 1; let w = (this.weapon + s) % all; while (!has(w)) w = (w + s) % all; this.weapon = w; }
     if (!has(this.weapon)) this.weapon = 0;
     const cmd = { m, y: this.yaw, d, w: this.weapon, f: fire, j: !!o.dash, t: !!o.toll, o: !!o.order };
     this.once = {};

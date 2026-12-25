@@ -111,6 +111,15 @@ export class Sound {
     else { this.tone('sine', 240, 50, 0.3, 0.7 * v, pos); this.hiss('bandpass', 500, 0.18, 0.6 * v, pos); }
   }
 
+  /** A gust of flame and a crackle. */
+  slash(pos, mine, spin) {
+    if (!mine && !this.rare('slash', 0.06)) return;
+    const v = mine ? 1 : 0.55, t = this.ctx?.currentTime ?? 0;
+    this.hiss('bandpass', spin ? 620 : 900, spin ? 0.3 : 0.17, 0.75 * v, pos, 0, 1.4);
+    this.tone('triangle', spin ? 150 : 210, 60, spin ? 0.3 : 0.16, 0.3 * v, pos);
+    for (let i = 0; i < 5; i++) this.hiss('highpass', 3200, 0.018, 0.22 * v, pos, t + 0.03 + i * 0.028 + Math.random() * 0.015);
+  }
+
   volley(kind, pos) {
     if (!this.rare('volley', 0.045)) return;
     if (kind < 10) { this.tone('sawtooth', 210, 90, 0.7, 0.3, pos); this.hiss('bandpass', 900, 0.6, 0.3, pos); return; }

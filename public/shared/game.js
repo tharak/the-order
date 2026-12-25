@@ -143,7 +143,7 @@ export class Game {
     const at = this.around(friend?.b ?? this.home, 1, 3);
     const p = {
       id, num, name, b: newBody(at.x, at.z), yaw: 0, hp: C.HP, weapon: 0, ammo: C.WEAPONS.map((w) => w.ammo), cool: 0,
-      toll: 60, safeT: 0, downT: 0, revive: 0, state: 'up', order: null, last: 0, hush: 0, cast: 0, seals: 0, heading: 0, firing: false,
+      toll: 60, safeT: 0, downT: 0, revive: 0, state: 'up', order: null, last: 0, combo: 0, comboT: 0, hush: 0, cast: 0, seals: 0, heading: 0, firing: false,
     };
     this.players.set(id, p);
     if (this.stage < C.CONQUEST) this.recruit(this.home);
@@ -172,6 +172,7 @@ export class Game {
   }
 
   fire(p, rewind) {
+    if (p.weapon === C.SABER) { this.slash(p, rewind); return; }
     const w = C.WEAPONS[p.weapon], b = p.b, turns = [];
     p.cool += w.every;
     p.ammo[p.weapon]--;
@@ -184,6 +185,33 @@ export class Game {
     for (const a of turns) this.shoot({ x, z, a, speed: w.speed, range: w.range, dmg: w.dmg, foe: false, by: p.id, rewind, pierce: w.pierce || 0, blast: w.blast || 0 });
     this.tell('shot', { o: p.id, w: p.weapon, x: r2(x), z: r2(z), a: turns });
     if (p.ammo[p.weapon] <= 0) p.weapon = 0;
+  }
+
+  /** One swing of the saber. */
+  slash(p, rewind) {
+    const w = C.WEAPONS[C.SABER], b = p.b;
+    p.cool += w.every;
+    p.combo = p.comboT > 0 ? p.combo + 1 : 1;
+    p.comboT = w.every + C.COMBO_TIME;
+    const spin = p.combo % 3 === 0, i = (this.tick - 1 - rewind) & 15;
+    const within = (x, z, r) => {
+      const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz);
+      if (d - r > w.range) return false;
+      return spin || d < r + 0.6 || Math.abs(angleDiff(p.yaw, Math.atan2(dz, dx))) < w.arc + Math.asin(Math.min(1, r / d));
+    };
+    this.tell('slash', { id: p.id, a: r2(p.yaw), n: p.combo });
+    p.cutting = true;
+    for (const u of [...this.units]) {
+      if ((isCast(u.kind) && !this.turned) || !within(u.hx[i], u.hz[i], u.r) || !sees(b, u)) continue;
+      const a = angleTo(b, u);
+      if (u.kind !== NEST) { u.kx += Math.cos(a) * (u.r > 0.7 ? 1 : 6); u.kz += Math.sin(a) * (u.r > 0.7 ? 1 : 6); }
+      this.hurt(u, w.dmg * (spin ? C.SPIN_DMG : 1), p.id, a);
+    }
+    p.cutting = false;
+    const burnt = this.shots.filter((s) => s.foe && within(s.x, s.z, 0.5));
+    if (!burnt.length) return;
+    this.shots = this.shots.filter((s) => !burnt.includes(s));
+    this.tell('burn', { x: r2(b.x), z: r2(b.z), at: burnt.map((s) => [r2(s.x), r2(s.z)]) });
   }
 
   shoot({ x, z, a, speed, range, ...rest }) {
@@ -245,6 +273,7 @@ export class Game {
 
   tickPlayer(p) {
     p.cool = Math.max(0, p.cool - DT);
+    p.comboT = Math.max(0, p.comboT - DT);
     if (p.state === 'up') {
       p.safeT += DT;
       if (p.safeT > C.MEND_AFTER && p.hp < C.MEND_TO) p.hp = Math.min(C.MEND_TO, p.hp + C.MEND_RATE * DT);
@@ -302,7 +331,7 @@ export class Game {
     this.tell('kill', { id: u.id, u: u.kind, x: r2(u.x), z: r2(u.z), a: r2(a), by });
     const p = this.players.get(by);
     if (p) {
-      p.toll = Math.min(100, p.toll + C.TOLL_PER_KILL);
+      p.toll = Math.min(100, p.toll + C.TOLL_PER_KILL * (p.cutting ? 2 : 1)); // up close is braver
       if (isCast(u.kind)) { p.cast++; p.seals += KINDS[u.kind].seals; } else p.hush++;
     }
     if (u.kind === CANTOR) for (const v of this.units.filter((q) => !isCast(q.kind) && dist(q, u) < 30)) this.hurt(v, 999, by, angleTo(u, v));

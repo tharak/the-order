@@ -102,6 +102,34 @@ test('a shield stops shots from the front only', () => {
   assert.ok(u.max - u.hp > 40);
 });
 
+test('the saber cuts what is in front, through shields, and every third swing all around', () => {
+  const [g, p] = escape();
+  const front = g.add(C.BULWARK, p.b.x + 2, p.b.z), behind = g.add(C.RIFLE, p.b.x - 2, p.b.z), far = g.add(C.RIFLE, p.b.x + 5, p.b.z);
+  for (const u of [front, behind, far]) { u.st = C.S_RISE; u.t = 99; u.yaw = Math.PI; }
+  const cuts = [];
+  run(g, 0.45, () => { g.command('a', { ...still, f: true, w: C.SABER }); front.kx = 0; });
+  assert.ok(front.max - front.hp >= C.WEAPONS[C.SABER].dmg, 'the shield does not help');
+  assert.equal(behind.hp, behind.max);
+  assert.equal(far.hp, far.max);
+  cuts.push(...run(g, 0.9, () => g.command('a', { ...still, f: true, w: C.SABER })).filter((e) => e.e === 'slash').map((e) => e.n));
+  assert.ok(cuts.includes(3));
+  assert.ok(behind.hp < behind.max, 'the third swing goes round');
+});
+
+test('the saber burns bolts out of the air', () => {
+  const [g, p] = escape();
+  g.shoot({ x: p.b.x + 4, z: p.b.z, a: Math.PI, speed: 13, range: 10, dmg: 30, foe: true, by: null });
+  const seen = run(g, 0.6, () => g.command('a', { ...still, f: true, w: C.SABER }));
+  assert.equal(p.hp, C.HP);
+  assert.ok(seen.some((e) => e.e === 'burn'));
+});
+
+test('the saber spares the Cast while they are loyal', () => {
+  const [g, p] = empty(), u = g.add(C.RIFLE, p.b.x + 1.5, p.b.z);
+  run(g, 1.5, () => g.command('a', { ...still, f: true, w: C.SABER }));
+  assert.equal(u.hp, u.max);
+});
+
 test('alone, the bell saves you once; the second time is the end', () => {
   const [g, p] = escape();
   p.last = 1;

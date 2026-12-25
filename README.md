@@ -27,7 +27,10 @@ Friends can lift each other up. Alone, your bell saves you once.
 | Dash, through bolts too | Space | Dash | A |
 | Ring your bell: throws everyone back | F or right button | Bell | X |
 | Send the army where you aim, call it back | Q | Send | Y |
-| Weapon | 1 2 3, wheel or R | Weapon | B |
+| Weapon | 1 2 3 for guns, 4 or V for the saber; wheel or R for the next | Weapon | B |
+
+The plasma saber never runs out. It cuts everyone in front of you, every third swing in a row goes all the way
+round, it goes through shields and burns bolts out of the air, and kills with it fill your bell twice as fast.
 
 ## Play with friends
 

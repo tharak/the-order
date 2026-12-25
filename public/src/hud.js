@@ -56,14 +56,13 @@ export class Hud {
     $('health').classList.toggle('low', me.hp < 35);
     const w = C.WEAPONS[me.weapon];
     put($('weapon'), w.name);
-    put($('ammo'), me.weapon ? String(me.ammo[me.weapon]) : '');
+    put($('ammo'), w.box ? String(me.ammo[me.weapon]) : '');
     this.act('toll', me.toll / 100, me.toll >= 100);
     this.act('dash', 1 - pause / C.DASH_PAUSE, false);
     this.act('order', 1, false);
     put(this.acts.order.querySelector('b'), me.order && !turned ? 'Recall' : 'Send');
     this.acts.order.classList.toggle('dead', turned);
     this.act('swap', 1, false);
-    this.acts.swap.classList.toggle('dead', !me.ammo[1] && !me.ammo[2]);
     this.friends(snap.wardens.filter((q) => q[0] !== you));
     this.tasks(snap, mine, me);
 
@@ -146,6 +145,7 @@ export class Hud {
       $('arrows').append(el);
       this.arrows.push({ el });
     }
+    const taken = [];
     this.arrows.forEach(({ el }, i) => {
       const m = marks[i];
       if (!m) { el.hidden = true; return; }
@@ -164,6 +164,8 @@ export class Hud {
         if (h > w) py = Math.min(py, h - 325);
         else if (px > w - 320 || px < 160) py = Math.min(py, h - 180);
       }
+      for (const q of taken) if (Math.abs(q.x - px) < 130 && Math.abs(q.y - py) < 34) py = q.y - 34; // two the same way: one above the other
+      taken.push({ x: px, y: py });
       el.style.setProperty('--c', m.color);
       el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
       el.firstChild.style.transform = `rotate(${a.toFixed(2)}rad)`;

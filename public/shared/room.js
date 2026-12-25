@@ -63,7 +63,7 @@ export class Room {
         m: finite(msg.m) ? msg.m : null,
         y: finite(msg.y) ? msg.y % (Math.PI * 2) : 0,
         d: finite(msg.d) ? msg.d : 0,
-        w: msg.w === 1 || msg.w === 2 ? msg.w : 0,
+        w: Number.isInteger(msg.w) && msg.w > 0 && msg.w < C.WEAPONS.length ? msg.w : 0,
         f: msg.f === 1, j: msg.j === 1, t: msg.b === 1, o: msg.o === 1,
       },
     });
@@ -114,7 +114,8 @@ export class Room {
         ev: c.events.filter((e) => e.x === undefined || e.e === 'bell' || close(e.x, e.z)),
         me: {
           ack: c.ack, eye: eye.id, body: BODY_KEYS.map((k) => p.b[k]), state: p.state, hp: Math.ceil(p.hp), weapon: p.weapon,
-          ammo: [0, p.ammo[1], p.ammo[2]], toll: Math.floor(p.toll), last: p.last, order: !!p.order,
+          ammo: [1, p.ammo[1], p.ammo[2], 1], // the first and the last never run out
+          toll: Math.floor(p.toll), last: p.last, order: !!p.order,
         },
       });
       c.events = [];

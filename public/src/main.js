@@ -4,7 +4,7 @@ import { Autopilot } from '../shared/autopilot.js';
 import { BELLS, SHIP } from '../shared/map.js';
 import { Room } from '../shared/room.js';
 import { angleDiff, clamp, lerp } from '../shared/math.js';
-import { Actors, COATS, COAT_CSS } from './actors.js';
+import { Actors, COATS, COAT_CSS, swing } from './actors.js';
 import { Sound } from './audio.js';
 import { Effects } from './fx.js';
 import { ball, box, join as joined, lathe, piece, softSpot, tube } from './geo.js';
@@ -129,7 +129,7 @@ const loot = new Map();
 function layLoot(drops, t) {
   const here = new Set();
   for (const [id, x, z, what, opened] of drops) {
-    if (opened && what < C.WEAPONS.length) continue;
+    if (opened && what < 3) continue;
     here.add(id);
     let m = loot.get(id);
     if (!m) {
@@ -168,7 +168,7 @@ resize();
 let match = null, paused = false;
 
 /** What is needed to show a run, whoever plays it. */
-const viewer = (you, delay) => ({ you, line: new Timeline(delay), snap: null, me: new Predictor(), shown: [], owed: 0, kills: 0, run: 0, over: false, lead: 0, at: { x: SHIP.x + 10, z: SHIP.z - 6 }, look: { x: SHIP.x + 10, z: SHIP.z - 6 }, yaw: 0, cool: 0, hurt: 0, ownShots: 0, sail: 0, gone: new Set() });
+const viewer = (you, delay) => ({ you, line: new Timeline(delay), snap: null, me: new Predictor(), shown: [], owed: 0, kills: 0, run: 0, over: false, lead: 0, at: { x: SHIP.x + 10, z: SHIP.z - 6 }, look: { x: SHIP.x + 10, z: SHIP.z - 6 }, yaw: 0, cool: 0, hurt: 0, combo: 0, comboT: 0, sail: 0, gone: new Set() });
 
 const demo = { room: null, pilot: null, v: null, owed: 0 };
 function newDemo() {
@@ -292,6 +292,8 @@ function happen(v, e) {
       s?.shot(e.w, pos, false);
       break;
     }
+    case 'slash': if (!mine || !playing) cut(v, e.id, e.a, e.n); break;
+    case 'burn': for (const [x, z] of e.at) { fx.spark(x, 1.1, z, 7, 0xffc070, { speed: 5, t: 0.25 }); fx.douse(x, z); } s?.clink(pos); break;
     case 'volley': {
       const foe = e.u < 10 || v.snap.turned;
       for (const a of e.a) fx.bolt({ x: e.x, z: e.z, a, speed: e.v, range: e.l, look: e.u < 10 ? SONG : foe ? LANCE : FRIENDLY, foe, ahead: foe ? v.lead : 0 });
@@ -353,6 +355,21 @@ function happen(v, e) {
 
 function dashed(v, a) { if (a) { fx.puff(a.x, 0.3, a.z, 6, 0x8a8676, { s: 0.7, a: 0.35, speed: 1.2 }); if (match?.v === v) sound.dash(a); } }
 
+/** A swing of the saber, as it looks and sounds. */
+function cut(v, id, yaw, n) {
+  const a = actors.seen.get(`w${id}`), w = C.WEAPONS[C.SABER], spin = n % 3 === 0;
+  if (!a) return;
+  swing(a, n);
+  fx.slash(a, yaw, w.range, w.arc, n % 2 ? 1 : -1, spin);
+  fx.flash(a.x + Math.cos(yaw), 1.5, a.z + Math.sin(yaw), 0xff9a48, spin ? 46 : 26, 0.16);
+  for (const u of v.shown) {
+    const dx = u.x - a.x, dz = u.z - a.z, d = Math.hypot(dx, dz);
+    if (!isFoe(v, u) || d - u.r > w.range || (!spin && Math.abs(angleDiff(yaw, Math.atan2(dz, dx))) > w.arc + 0.2)) continue;
+    fx.spark(u.x - (dx / (d || 1)) * u.r, 1.1, u.z - (dz / (d || 1)) * u.r, 7, 0xffb050, { speed: 7, t: 0.28, s: 0.18 });
+  }
+  if (match?.v === v) sound.slash(a, id === v.you, spin);
+}
+
 // --- your own warden --------------------------------------------------------------
 
 const ray = new THREE.Raycaster(), spot = new THREE.Vector2(), hand = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.1), hitAt = new THREE.Vector3();
@@ -387,10 +404,17 @@ function playerTick(v) {
   m.conn.send({ s, m: cmd.m, y: cmd.y, d: cmd.d, w: cmd.w, f: +cmd.f, j: +cmd.j, b: +cmd.t, o: +cmd.o, k: Math.round(v.line.now) });
   if (now) dashed(v, { x: b.x, z: b.z });
   v.cool = Math.max(0, v.cool - C.DT);
+  v.comboT = Math.max(0, v.comboT - C.DT);
   if (cmd.f && me.state === 'up' && b.dash <= 0 && v.cool <= 0 && v.snap.stage !== C.OVER) {
     // the same shot as in Game.fire, so that it can be on its way before the host has answered
     const i = me.ammo[cmd.w] > 0 ? cmd.w : 0, w = C.WEAPONS[i];
     v.cool = w.every;
+    if (i === C.SABER) {
+      v.combo = v.comboT > 0 ? v.combo + 1 : 1;
+      v.comboT = w.every + C.COMBO_TIME;
+      cut(v, v.you, cmd.y, v.combo);
+      return;
+    }
     for (let n = 0; n < w.pellets; n++) {
       const a = cmd.y + (w.pellets > 1 ? ((n / (w.pellets - 1)) * 2 - 1) * w.spread : (Math.random() * 2 - 1) * w.spread);
       fx.bolt({ x: b.x + Math.cos(cmd.y) * 0.8, z: b.z + Math.sin(cmd.y) * 0.8, a, speed: w.speed, range: w.range, look: TRACER[i], foe: false });
@@ -497,7 +521,7 @@ function show(v, dt, lineDt, playing) {
     if (shipped) { x -= away * 0.25; z += away; }
     const seen = actors.seen.get(`w${id}`);
     if (seen) seen.hurt = Math.max(0, (seen.hurt || 0) - dt * 5);
-    actors.warden(id, num, x, z, yaw, state, dt, clock, { dash: self ? own.dash : !!w[15], hurt: seen?.hurt || 0 });
+    actors.warden(id, num, x, z, yaw, state, dt, clock, { dash: self ? own.dash : !!w[15], hurt: seen?.hurt || 0, weapon: self ? input.weapon : w[8] });
     under(x, z, 1.7);
     feet[num].visible = !shipped;
     feet[num].position.set(x, 0.08, z);

@@ -36,6 +36,7 @@ export class Autopilot {
       cmd.y = angleTo(b, target);
       cmd.f = g.stage !== C.ORDER;
       if (p.ammo[1] > 0 && dist(target, b) < 6 && near.length > 2) cmd.w = 1;
+      if (dist(target, b) - target.r < 2.4) cmd.w = C.SABER;
       if (p.ammo[2] > 0 && near.length > 5 && dist(target, b) > 5) cmd.w = 2;
     }
     const close = near.filter((u) => dist(u, b) < 6);
