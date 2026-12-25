@@ -30,18 +30,29 @@ export const REVIVE_TIME = 2.6;
 export const REVIVE_REACH = 2.2;
 export const CARRY_TIME = 4; // the Cast carry you back to the last bell, while they are still yours
 
-// --- weapons. speed in m/s, spread in radians each way
+// --- weapons. speed in m/s, spread in radians each way; ammo to begin with, at most, and in one box
 export const WEAPONS = [
-  { name: 'Repeater', every: 0.125, dmg: 13, speed: 36, range: 23, spread: 0.035, pellets: 1, ammo: Infinity, max: Infinity, box: 0 },
-  { name: 'Scattergun', every: 0.72, dmg: 15, speed: 32, range: 12, spread: 0.3, pellets: 9, ammo: 10, max: 40, box: 8, pierce: 1 },
+  { name: 'Repeater', every: 0.125, dmg: 13, speed: 36, range: 23, spread: 0.035, pellets: 1, ammo: 260, max: 400, box: 80 },
+  { name: 'Scattergun', every: 0.72, dmg: 15, speed: 32, range: 12, spread: 0.3, pellets: 9, ammo: 10, max: 40, box: 10, pierce: 1 },
   { name: 'Thunderpipe', every: 1, dmg: 95, speed: 21, range: 22, spread: 0.01, pellets: 1, ammo: 3, max: 12, box: 3, blast: 3.7 },
   // cuts everyone within reach at once, goes through shields and burns bolts out of the air
-  { name: 'Plasma saber', every: 0.42, dmg: 36, range: 2.6, arc: 1.15, ammo: Infinity, max: Infinity, box: 0 },
+  { name: 'Saber', every: 0.42, dmg: 36, range: 2.6, arc: 1.15, ammo: 30, max: 60, box: 15 },
 ];
 export const SABER = 3;
+export const GLOW_TO = 12; // the saber's light comes back by itself up to this many swings, so nobody is ever left with nothing
+export const GLOW_EVERY = 0.7; // seconds for one of them, while it rests
+export const TINT = 0x35c8ff; // the colour of its light, until its owner picks another
+/** The weapon in hand: the wanted one, or if that is empty the first that is not. */
+export const drawn = (ammo, want) => (ammo[want] > 0 ? want : [0, SABER, 1, 2].find((w) => ammo[w] > 0) ?? want);
 export const SPEED_SABER = 6.4; // while swinging it
 export const COMBO_TIME = 0.8; // swings closer together than this belong together, and every third goes all the way round
 export const SPIN_DMG = 1.5; // times the damage of a plain swing
+
+// --- what lies on the ground. A box of ammo is the weapon's number + 1
+export const FLASK = 0, ROUNDS = 1, SHELLS = 2, POWDER = 3, LIGHT = 4, CACHE = 5, RELIC = 6;
+export const FLASK_CHANCE = 0.07; // that the dead leave one
+export const AMMO_CHANCE = 0.36; // or a box of something the warden runs short of
+export const AMMO_MIX = [1, 0.45, 0.25, 0.5]; // how common each weapon's boxes are
 
 // --- the bell on a warden's back
 export const TOLL_RADIUS = 8.5;

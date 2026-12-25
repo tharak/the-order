@@ -1,4 +1,5 @@
 // Keyboard and mouse, two thumbs, or a gamepad. All produce the same command.
+import { drawn } from '../shared/config.js';
 import { clamp } from '../shared/math.js';
 
 const KEYS = {
@@ -91,7 +92,7 @@ export class Input {
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
-    for (const b of document.querySelectorAll('#acts [data-do]')) {
+    for (const b of document.querySelectorAll('#bar [data-do]')) {
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (this.active) this.once[b.dataset.do] = true; });
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     }
@@ -136,8 +137,8 @@ export class Input {
     }
     const has = (w) => ammo[w] > 0, all = ammo.length;
     for (let w = 0; w < all; w++) if (o[`w${w}`] && has(w)) this.weapon = w;
-    if (o.swap || o.back) { const s = o.back ? all - 1 : 1; let w = (this.weapon + s) % all; while (!has(w)) w = (w + s) % all; this.weapon = w; }
-    if (!has(this.weapon)) this.weapon = 0;
+    if (o.swap || o.back) { const s = o.back ? all - 1 : 1; let w = (this.weapon + s) % all; for (let i = 0; i < all && !has(w); i++) w = (w + s) % all; this.weapon = w; }
+    this.weapon = drawn(ammo, this.weapon);
     const cmd = { m, y: this.yaw, d, w: this.weapon, f: fire, j: !!o.dash, t: !!o.toll, o: !!o.order };
     this.once = {};
     return cmd;

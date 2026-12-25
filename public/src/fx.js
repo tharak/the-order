@@ -180,19 +180,20 @@ export class Effects {
     this.rings.push({ m, t: 0, all: t });
   }
 
-  /** The burning trail of a saber. who: { x, z } to stay with; way: 1 or -1, the direction of the swing. */
-  slash(who, a, r, arc, way, spin) {
+  /** The light a saber leaves behind: a crescent, sharp outside. who: { x, z } to stay with; way: 1 or -1, the direction of the swing. */
+  slash(who, a, r, arc, way, spin, color) {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { k: { value: 0 }, a: { value: a }, arc: { value: spin ? 3.14 : arc + 0.2 }, way: { value: way } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { k: { value: 0 }, a: { value: a }, arc: { value: spin ? 3.14 : arc + 0.2 }, way: { value: way }, color: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false,
       vertexShader: 'varying vec2 u; void main(){ u = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `uniform float k, a, arc, way; varying vec2 u;
+      fragmentShader: `uniform float k, a, arc, way; uniform vec3 color; varying vec2 u;
         void main(){
           float d = length(u), off = mod(atan(u.y, u.x) - a + 3.14159, 6.28318) - 3.14159, s = (off * way + arc) / (2. * arc); // 0 where the swing starts, 1 where it ends
-          float head = 1. - pow(1. - min(1., k * 1.3), 2.2), // keeps up with the blade in actors.js
-             tail = smoothstep(head - .75, head, s) * step(s, head) * step(0., s);
-          float rag = .9 + .07 * sin(off * 23.) + .04 * sin(off * 51. + 2.), rim = smoothstep(rag, rag - .06, d) * smoothstep(.3, .92, d);
-          float heat = tail * rim * (1. - k);
-          gl_FragColor = vec4(mix(vec3(1., .26, .04), vec3(1., .78, .42), smoothstep(.55, 1., tail * rim)) * heat * 1.25, 1.); // added to what is there
+          float head = 1. - pow(1. - min(1., k * 1.3), 2.2); // keeps up with the blade in actors.js
+          float old = clamp((head - s) / .85, 0., 1.), on = step(s, head) * step(0., s);
+          float rim = smoothstep(mix(.6, .92, old), .955, d) * smoothstep(.985, .955, d);
+          float a = on * rim * (1. - old) * (1. - k * k);
+          gl_FragColor = vec4(mix(color, vec3(1.), pow(rim, 4.) * (1. - old) * .85 * (1. - k)), min(1., a * 1.25));
+          #include <colorspace_fragment>
         }`,
     });
     const m = new THREE.Mesh(this.ringGeo, mat);

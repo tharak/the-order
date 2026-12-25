@@ -56,6 +56,7 @@ export class Room {
     if (!c || !msg) return;
     if (msg.t === 'again' && this.game.stage === C.OVER && this.game.stageT > 2) { this.again(); return; }
     if (msg.t !== 'cmd' || !Number.isInteger(msg.s)) return;
+    if (Number.isInteger(msg.c)) this.game.players.get(id).tint = msg.c & 0xffffff; // a new colour for the saber
     c.queue.push({
       s: msg.s,
       view: finite(msg.k) ? msg.k : this.game.tick,
@@ -94,7 +95,7 @@ export class Room {
     const units = g.units.map((u) => [u, [u.id, u.kind, r2(u.x), r2(u.z), r2(u.yaw % (Math.PI * 2)), u.st, Math.ceil((u.hp / u.max) * 20)]]);
     const wardens = [...g.players.values()].map((p) => [
       p.id, p.num, p.name, r2(p.b.x), r2(p.b.z), r2(p.yaw), p.state, Math.ceil(p.hp), p.weapon,
-      p.hush, p.cast, p.seals, +p.firing, p.state === 'down' ? r2(p.revive / C.REVIVE_TIME) : 0, Math.ceil(p.downT), +(p.b.dash > 0),
+      p.hush, p.cast, p.seals, +p.firing, p.state === 'down' ? r2(p.revive / C.REVIVE_TIME) : 0, Math.ceil(p.downT), +(p.b.dash > 0), p.tint,
     ]);
     const orders = [...g.players.values()].filter((p) => p.order).map((p) => [p.num, r2(p.order.x), r2(p.order.z)]);
     const army = g.units.filter((u) => C.isCast(u.kind) && !u.post).length;
@@ -110,11 +111,11 @@ export class Room {
       c.send({
         ...common,
         units: units.filter(([u]) => u.kind === C.NEST || u.kind === C.CANTOR || u.kind === C.UMBER || dist(u, eye.b) < C.SIGHT).map((q) => q[1]),
-        drops: g.drops.filter((d) => d.what >= 3 || close(d.x, d.z)).map((d) => [d.id, r2(d.x), r2(d.z), d.what, +d.open]),
+        drops: g.drops.filter((d) => d.what >= C.CACHE || close(d.x, d.z)).map((d) => [d.id, r2(d.x), r2(d.z), d.what, +d.open]),
         ev: c.events.filter((e) => e.x === undefined || e.e === 'bell' || close(e.x, e.z)),
         me: {
           ack: c.ack, eye: eye.id, body: BODY_KEYS.map((k) => p.b[k]), state: p.state, hp: Math.ceil(p.hp), weapon: p.weapon,
-          ammo: [1, p.ammo[1], p.ammo[2], 1], // the first and the last never run out
+          ammo: p.ammo,
           toll: Math.floor(p.toll), last: p.last, order: !!p.order,
         },
       });

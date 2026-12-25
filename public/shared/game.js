@@ -5,14 +5,12 @@ import { Field, centre, clearWay, open, standNear } from './nav.js';
 import { newBody, stepBody } from './body.js';
 import { angleDiff, angleTo, clamp, dice, dist } from './math.js';
 
+const { FLASK, CACHE, RELIC, LIGHT, SABER } = C;
 const { DT, KINDS, WADER, SKITTER, SPITTER, CANTOR, NEST, RIFLE, BULWARK, PITCHER, UMBER, isCast } = C;
 const { S_STAND, S_WALK, S_WINDUP, S_STRIKE, S_STUN, S_RISE, S_ASLEEP, S_KNEEL } = C;
 const IDLE = { m: null, y: 0, f: false, j: false, t: false, o: false, d: 0, w: 0 };
 const SQUAD = [RIFLE, RIFLE, BULWARK, RIFLE, PITCHER]; // the mix in which soldiers come
 const HOLDING = 0, NESTS = 1, CHOIR = 2; // the three tasks, one for each bell
-
-// what lies on the ground
-export const FLASK = 0, SHELLS = 1, POWDER = 2, CACHE = 3, RELIC = 4;
 
 export class Game {
   constructor({ seed = Math.floor(Math.random() * 1e9), start = 'landing' } = {}) {
@@ -142,7 +140,7 @@ export class Game {
     const friend = this.standing()[0];
     const at = this.around(friend?.b ?? this.home, 1, 3);
     const p = {
-      id, num, name, b: newBody(at.x, at.z), yaw: 0, hp: C.HP, weapon: 0, ammo: C.WEAPONS.map((w) => w.ammo), cool: 0,
+      id, num, name, b: newBody(at.x, at.z), yaw: 0, hp: C.HP, weapon: 0, ammo: C.WEAPONS.map((w) => w.ammo), tint: C.TINT, glow: 0, cool: 0,
       toll: 60, safeT: 0, downT: 0, revive: 0, state: 'up', order: null, last: 0, combo: 0, comboT: 0, hush: 0, cast: 0, seals: 0, heading: 0, firing: false,
     };
     this.players.set(id, p);
@@ -172,10 +170,16 @@ export class Game {
   }
 
   fire(p, rewind) {
-    if (p.weapon === C.SABER) { this.slash(p, rewind); return; }
+    if (p.ammo[p.weapon] <= 0) return;
+    p.ammo[p.weapon]--;
+    if (p.weapon === SABER) this.slash(p, rewind); else this.shootFrom(p, rewind);
+    p.weapon = C.drawn(p.ammo, p.weapon);
+  }
+
+  /** One shot of a gun. */
+  shootFrom(p, rewind) {
     const w = C.WEAPONS[p.weapon], b = p.b, turns = [];
     p.cool += w.every;
-    p.ammo[p.weapon]--;
     const from = Math.min(0.8, reach(b.x, b.z, Math.cos(p.yaw), Math.sin(p.yaw), 0.8));
     const x = b.x + Math.cos(p.yaw) * from, z = b.z + Math.sin(p.yaw) * from;
     for (let i = 0; i < w.pellets; i++) {
@@ -184,12 +188,11 @@ export class Game {
     }
     for (const a of turns) this.shoot({ x, z, a, speed: w.speed, range: w.range, dmg: w.dmg, foe: false, by: p.id, rewind, pierce: w.pierce || 0, blast: w.blast || 0 });
     this.tell('shot', { o: p.id, w: p.weapon, x: r2(x), z: r2(z), a: turns });
-    if (p.ammo[p.weapon] <= 0) p.weapon = 0;
   }
 
   /** One swing of the saber. */
   slash(p, rewind) {
-    const w = C.WEAPONS[C.SABER], b = p.b;
+    const w = C.WEAPONS[SABER], b = p.b;
     p.cool += w.every;
     p.combo = p.comboT > 0 ? p.combo + 1 : 1;
     p.comboT = w.every + C.COMBO_TIME;
@@ -274,6 +277,7 @@ export class Game {
   tickPlayer(p) {
     p.cool = Math.max(0, p.cool - DT);
     p.comboT = Math.max(0, p.comboT - DT);
+    if (p.ammo[SABER] < C.GLOW_TO && !(p.firing && p.weapon === SABER) && (p.glow += DT) >= C.GLOW_EVERY) { p.glow = 0; p.ammo[SABER]++; }
     if (p.state === 'up') {
       p.safeT += DT;
       if (p.safeT > C.MEND_AFTER && p.hp < C.MEND_TO) p.hp = Math.min(C.MEND_TO, p.hp + C.MEND_RATE * DT);
@@ -298,6 +302,7 @@ export class Game {
         const at = this.around(this.home, 0.5, 2.5);
         Object.assign(p.b, newBody(at.x, at.z));
         this.raise(p, C.HP);
+        this.resupply(p);
         this.say('carried');
       }
     }
@@ -337,10 +342,16 @@ export class Game {
     if (u.kind === CANTOR) for (const v of this.units.filter((q) => !isCast(q.kind) && dist(q, u) < 30)) this.hurt(v, 999, by, angleTo(u, v));
     if (isCast(u.kind) && !this.turned) return;
     const r = this.roll(), turned = this.turned ? 1.25 : 1;
-    if (u.kind === NEST || u.kind === CANTOR) { this.drop(u.x + 1, u.z, SHELLS); this.drop(u.x - 1, u.z, POWDER); this.drop(u.x, u.z + 1, FLASK); }
-    else if (r < 0.07 * turned) this.drop(u.x, u.z, FLASK);
-    else if (r < 0.13 * turned) this.drop(u.x, u.z, SHELLS);
-    else if (r < 0.165 * turned) this.drop(u.x, u.z, POWDER);
+    if (u.kind === NEST || u.kind === CANTOR) { this.drop(u.x, u.z + 1.2, FLASK); C.WEAPONS.forEach((w, i) => this.drop(u.x + (i - 1.5) * 1.1, u.z, i + 1)); }
+    else if (r < C.FLASK_CHANCE * turned) this.drop(u.x, u.z, FLASK);
+    else if (r < (C.FLASK_CHANCE + C.AMMO_CHANCE) * turned) this.drop(u.x, u.z, this.wanted(p) + 1);
+  }
+
+  /** The weapon to leave ammo for: whichever a warden is short of, more often than not. */
+  wanted(p = this.standing()[0]) {
+    const need = C.WEAPONS.map((w, i) => C.AMMO_MIX[i] * (p ? 1.05 - p.ammo[i] / w.max : 1) ** 2);
+    let k = this.roll() * need.reduce((a, b) => a + b);
+    return Math.max(0, need.findIndex((n) => (k -= n) <= 0));
   }
 
   kneel(u, by) {
@@ -759,13 +770,13 @@ export class Game {
       for (const p of this.standing()) {
         if (dist(p.b, d) > (d.what >= CACHE ? 1.9 : 1.2)) continue;
         if (d.what === FLASK && p.hp >= C.HP) continue;
+        if (d.what > FLASK && d.what <= LIGHT && p.ammo[d.what - 1] >= C.WEAPONS[d.what - 1].max) continue;
         d.open = true;
         if (d.what === FLASK) p.hp = Math.min(C.HP, p.hp + 35);
-        else if (d.what === SHELLS) this.stock(p, 1, 1);
-        else if (d.what === POWDER) this.stock(p, 2, 1);
+        else if (d.what <= LIGHT) this.stock(p, d.what - 1, 1);
         else {
           if (d.what === RELIC) p.seals += C.RELIQUARY;
-          for (const q of this.standing()) if (dist(q.b, d) < 14) { this.stock(q, 1, 2); this.stock(q, 2, 1); q.hp = Math.min(C.HP, q.hp + 40); }
+          for (const q of this.standing()) if (dist(q.b, d) < 14) { [2, 2, 1, 2].forEach((n, i) => this.stock(q, i, n)); q.hp = Math.min(C.HP, q.hp + 40); }
         }
         this.tell('get', { id: p.id, what: d.what, x: r2(d.x), z: r2(d.z) });
         break;
@@ -775,6 +786,8 @@ export class Game {
   }
 
   stock(p, i, n) { const w = C.WEAPONS[i]; p.ammo[i] = Math.min(w.max, p.ammo[i] + w.box * n); }
+  /** At least what a run begins with. */
+  resupply(p) { C.WEAPONS.forEach((w, i) => { p.ammo[i] = Math.max(p.ammo[i], w.ammo); }); }
 
   // --- the story -----------------------------------------------------------
 
@@ -874,6 +887,7 @@ export class Game {
     b.done = 1;
     b.busy = false;
     this.home = this.beside(b.i);
+    for (const p of this.players.values()) this.resupply(p);
     this.tell('bell', { i: b.i, x: b.x, z: b.z });
     for (const u of this.units.filter((v) => !isCast(v.kind) && v.kind !== NEST && dist(v, b) < 28)) this.hurt(u, 999, null, angleTo(b, u));
     this.garrison(b);
@@ -898,11 +912,13 @@ export class Game {
     const captain = this.units.find((u) => u.kind === UMBER);
     if (captain) { this.units.splice(this.units.indexOf(captain), 1); this.tell('gone', { id: captain.id, x: r2(captain.x), z: r2(captain.z) }); }
     for (const d of this.drops) if (d.what === CACHE) { d.what = RELIC; d.open = false; }
+    [C.ROUNDS, C.SHELLS, C.POWDER, LIGHT, C.ROUNDS].forEach((what, i) => this.drop(SHIP.x + (i - 2) * 1.4, SHIP.z + (i % 2 ? 3.5 : 1.5), what)); // for the last stand on deck
     const all = [...this.players.values()];
     for (const p of all) {
       if (p.state === 'down') this.raise(p, C.HP);
       p.order = null;
       p.hp = C.HP;
+      this.resupply(p);
       p.last = all.length === 1 ? 1 : 0;
       this.toll(p); // your own bell answers, and gives you a moment
       p.toll = 70;

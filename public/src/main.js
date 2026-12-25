@@ -4,7 +4,7 @@ import { Autopilot } from '../shared/autopilot.js';
 import { BELLS, SHIP } from '../shared/map.js';
 import { Room } from '../shared/room.js';
 import { angleDiff, clamp, lerp } from '../shared/math.js';
-import { Actors, COATS, COAT_CSS, swing } from './actors.js';
+import { Actors, COATS, COAT_CSS, lightOf, swing } from './actors.js';
 import { Sound } from './audio.js';
 import { Effects } from './fx.js';
 import { ball, box, join as joined, lathe, piece, softSpot, tube } from './geo.js';
@@ -54,7 +54,7 @@ lantern.shadow.camera.near = 0.8;
 lantern.shadow.camera.far = 30;
 lantern.shadow.bias = -0.002;
 lantern.shadow.normalBias = 0.03;
-const near = new THREE.PointLight(0xffd9a0, 16, 11, 1.2);
+const lampLight = new THREE.Color(0xffd9a0), near = new THREE.PointLight(lampLight, 16, 11, 1.2);
 scene.add(sky, moon, lantern, lantern.target, near);
 
 const valley = buildValley(scene, { phone });
@@ -116,27 +116,32 @@ beads.frustumCulled = false;
 beads.renderOrder = 1;
 scene.add(beads);
 
-// things to pick up
+// things to pick up, in the order of their numbers in config.js
 const LOOT = [
   () => joined([lathe([[0, 0], [0.24, 0.05], [0.27, 0.25], [0.1, 0.42], [0.09, 0.55], [0.13, 0.6], [0, 0.6]], 0xd23b2a, { low: 0x7c1c14 }), tube(0.07, 0.07, 0.1, 0xc9a968, 0, 0.64, 0)]),
+  () => joined([tube(0.27, 0.27, 0.2, 0x6b6660, 0, 0.32, 0, { turn: [Math.PI / 2, 0, 0] }, 14), tube(0.1, 0.1, 0.24, 0xe0b04e, 0, 0.32, 0, { turn: [Math.PI / 2, 0, 0] }), ...[0, 1, 2, 3, 4].map((i) => tube(0.03, 0.03, 0.26, 0xe0b04e, 0.05 + i * 0.08, 0.6 - i * 0.012, 0, { turn: [Math.PI / 2, 0, 0] }))]),
   () => joined([box(0.55, 0.3, 0.38, 0x6e5222, 0, 0.2, 0), ...[-0.15, 0, 0.15].map((x) => tube(0.055, 0.055, 0.22, 0xe0b04e, x, 0.42, 0))]),
   () => joined([lathe([[0.2, 0], [0.26, 0.25], [0.2, 0.5], [0, 0.5]], 0x3c4a46), ball(0.09, 0xff9a40, 0, 0.55, 0)]),
+  () => joined([piece(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.9, 0.8), 0xffffff, { at: [0, 0.42, 0], low: 0x9a9a9a, flat: true })]),
   () => joined([box(1.3, 0.65, 0.85, 0x5f4528, 0, 0.33, 0, { low: 0x33241a }), tube(0.43, 0.43, 1.3, 0x7a5a34, 0, 0.64, 0, { turn: [0, 0, Math.PI / 2] }, 12), ...[-0.45, 0.45].map((x) => tube(0.45, 0.45, 0.12, 0xb98a3a, x, 0.64, 0, { turn: [0, 0, Math.PI / 2] }, 12)), box(0.2, 0.26, 0.1, 0xe0b04e, 0, 0.62, 0.45)]),
 ].map((make) => make());
 const lootMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x332211 });
 const lootGlow = new THREE.SpriteMaterial({ map: softSpot(), color: 0xe0a850, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
+const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }), lightGlow = lootGlow.clone(); // for your saber, so in its colour
 const loot = new Map();
 function layLoot(drops, t) {
+  lightMat.color.copy(blade).lerp(white, 0.35);
+  lightGlow.color.copy(blade);
   const here = new Set();
   for (const [id, x, z, what, opened] of drops) {
-    if (opened && what < 3) continue;
+    if (opened && what < C.CACHE) continue;
     here.add(id);
     let m = loot.get(id);
     if (!m) {
       m = new THREE.Group();
-      const mesh = new THREE.Mesh(LOOT[Math.min(what, 3)], lootMat), glow = new THREE.Sprite(lootGlow);
-      mesh.castShadow = true;
-      glow.scale.setScalar(what >= 3 ? 4.2 : 1.9);
+      const lit = what === C.LIGHT, mesh = new THREE.Mesh(LOOT[Math.min(what, C.CACHE)], lit ? lightMat : lootMat), glow = new THREE.Sprite(lit ? lightGlow : lootGlow);
+      mesh.castShadow = !lit;
+      glow.scale.setScalar(what >= C.CACHE ? 4.2 : 1.9);
       glow.position.y = 0.5;
       m.add(mesh, glow);
       m.position.set(x, 0, z);
@@ -144,7 +149,7 @@ function layLoot(drops, t) {
       loot.set(id, m);
     }
     m.children[1].visible = !opened;
-    if (what < 3) { m.children[0].rotation.y = t * 1.6; m.children[0].position.y = 0.12 + Math.sin(t * 3 + id) * 0.07; } else m.children[0].scale.y = opened ? 0.62 : 1;
+    if (what < C.CACHE) { m.children[0].rotation.y = t * 1.6; m.children[0].position.y = 0.12 + Math.sin(t * 3 + id) * 0.07; } else m.children[0].scale.y = opened ? 0.62 : 1;
   }
   for (const [id, m] of loot) if (!here.has(id)) { scene.remove(m); loot.delete(id); }
 }
@@ -206,6 +211,7 @@ function end() {
   match = null;
   paused = false;
   input.stop();
+  $('alone').before($('blade'));
   hud.show(false);
   hud.clear();
   fx.clear();
@@ -243,6 +249,7 @@ function pause(quiet = false) {
   paused = true;
   input.stop();
   $('pause').hidden = false;
+  $('resume').before($('blade')); // the colour can be changed here too
   const { pausable, hosting } = match.conn;
   $('pauseTitle').textContent = pausable ? 'Paused' : hosting ? 'You are still hosting' : 'You are still in the game';
   $('pauseNote').textContent = pausable ? 'The valley waits for you.'
@@ -253,7 +260,7 @@ function pause(quiet = false) {
 function resume() { paused = false; $('pause').hidden = true; input.start(); }
 
 const input = new Input(canvas, { onPause: pause, onMute: mute });
-function mute() { $('mute').setAttribute('aria-pressed', sound.toggle()); }
+function mute() { const off = sound.toggle(); $('mute').setAttribute('aria-pressed', off); $('mute').querySelector('use').setAttribute('href', off ? '#i-mute' : '#i-sound'); }
 
 // --- news from the run -----------------------------------------------------------
 
@@ -293,7 +300,7 @@ function happen(v, e) {
       break;
     }
     case 'slash': if (!mine || !playing) cut(v, e.id, e.a, e.n); break;
-    case 'burn': for (const [x, z] of e.at) { fx.spark(x, 1.1, z, 7, 0xffc070, { speed: 5, t: 0.25 }); fx.douse(x, z); } s?.clink(pos); break;
+    case 'burn': for (const [x, z] of e.at) { fx.spark(x, 1.1, z, 7, 0xffd9a8, { speed: 5, t: 0.25 }); fx.douse(x, z); } s?.clink(pos); break;
     case 'volley': {
       const foe = e.u < 10 || v.snap.turned;
       for (const a of e.a) fx.bolt({ x: e.x, z: e.z, a, speed: e.v, range: e.l, look: e.u < 10 ? SONG : foe ? LANCE : FRIENDLY, foe, ahead: foe ? v.lead : 0 });
@@ -338,7 +345,7 @@ function happen(v, e) {
     case 'up': if (mine) hud.bigT = 0; break;
     case 'last': if (mine && playing) hud.big('One last note', 'Your bell will not save you again', 2.6); break;
     case 'lost': if (mine && playing) hud.big('You are lost', '', 4); break;
-    case 'get': s?.get(e.what); fx.spark(e.x, 0.6, e.z, 12, e.what === 0 ? 0xff7060 : 0xffd080, { speed: 3, up: 5, t: 0.5 }); if (mine && playing && e.what === 4) hud.big(`${C.RELIQUARY} seals`, '', 1.4); break;
+    case 'get': s?.get(e.what); fx.spark(e.x, 0.6, e.z, 12, e.what === 0 ? 0xff7060 : 0xffd080, { speed: 3, up: 5, t: 0.5 }); if (mine && playing && e.what === C.RELIC) hud.big(`${C.RELIQUARY} seals`, '', 1.4); break;
     case 'order': if (mine) s?.order(); break;
     case 'silence': if (mine && playing) { s.silence(); hud.big('', 'Nobody answers.', 1.6); } break;
     case 'say': if (playing) hud.say(e.k); break;
@@ -355,17 +362,24 @@ function happen(v, e) {
 
 function dashed(v, a) { if (a) { fx.puff(a.x, 0.3, a.z, 6, 0x8a8676, { s: 0.7, a: 0.35, speed: 1.2 }); if (match?.v === v) sound.dash(a); } }
 
+// Your saber's colour: yours to pick at any time, and sent along until the host has it.
+const white = new THREE.Color(0xffffff), theirs = new THREE.Color(), blade = lightOf(C.TINT);
+let tint = C.TINT;
+/** The light of somebody's saber. */
+const tintOf = (v, id) => (id === v.you ? blade : lightOf(v.snap.wardens.find((w) => w[0] === id)?.[16] ?? C.TINT, theirs));
+
 /** A swing of the saber, as it looks and sounds. */
 function cut(v, id, yaw, n) {
   const a = actors.seen.get(`w${id}`), w = C.WEAPONS[C.SABER], spin = n % 3 === 0;
   if (!a) return;
+  const color = tintOf(v, id), pale = color.clone().lerp(white, 0.4);
   swing(a, n);
-  fx.slash(a, yaw, w.range, w.arc, n % 2 ? 1 : -1, spin);
-  fx.flash(a.x + Math.cos(yaw), 1.5, a.z + Math.sin(yaw), 0xff9a48, spin ? 46 : 26, 0.16);
+  fx.slash(a, yaw, w.range, w.arc, n % 2 ? 1 : -1, spin, color);
+  fx.flash(a.x + Math.cos(yaw), 1.5, a.z + Math.sin(yaw), color, spin ? 46 : 26, 0.16);
   for (const u of v.shown) {
     const dx = u.x - a.x, dz = u.z - a.z, d = Math.hypot(dx, dz);
     if (!isFoe(v, u) || d - u.r > w.range || (!spin && Math.abs(angleDiff(yaw, Math.atan2(dz, dx))) > w.arc + 0.2)) continue;
-    fx.spark(u.x - (dx / (d || 1)) * u.r, 1.1, u.z - (dz / (d || 1)) * u.r, 7, 0xffb050, { speed: 7, t: 0.28, s: 0.18 });
+    fx.spark(u.x - (dx / (d || 1)) * u.r, 1.1, u.z - (dz / (d || 1)) * u.r, 7, pale, { speed: 7, t: 0.28, s: 0.18 });
   }
   if (match?.v === v) sound.slash(a, id === v.you, spin);
 }
@@ -397,17 +411,18 @@ function assist(v) {
 function playerTick(v) {
   const m = match, b = v.me.body, me = v.snap.me;
   if (!b) return;
-  const cmd = paused || v.over ? { m: null, y: v.yaw, d: 0, w: input.weapon, f: false, j: false, t: false, o: false }
+  const cmd = paused || v.over ? { m: null, y: v.yaw, d: 0, w: C.drawn(me.ammo, input.weapon), f: false, j: false, t: false, o: false }
     : input.take({ me: b, toGround, assist: assist(v), ammo: me.ammo });
   v.yaw = cmd.y;
   const { s, dashed: now } = v.me.step(cmd);
-  m.conn.send({ s, m: cmd.m, y: cmd.y, d: cmd.d, w: cmd.w, f: +cmd.f, j: +cmd.j, b: +cmd.t, o: +cmd.o, k: Math.round(v.line.now) });
+  m.conn.send({ s, m: cmd.m, y: cmd.y, d: cmd.d, w: cmd.w, f: +cmd.f, j: +cmd.j, b: +cmd.t, o: +cmd.o, k: Math.round(v.line.now), ...(v.snap.wardens.find((w) => w[0] === v.you)?.[16] !== tint && { c: tint }) });
   if (now) dashed(v, { x: b.x, z: b.z });
   v.cool = Math.max(0, v.cool - C.DT);
   v.comboT = Math.max(0, v.comboT - C.DT);
   if (cmd.f && me.state === 'up' && b.dash <= 0 && v.cool <= 0 && v.snap.stage !== C.OVER) {
     // the same shot as in Game.fire, so that it can be on its way before the host has answered
-    const i = me.ammo[cmd.w] > 0 ? cmd.w : 0, w = C.WEAPONS[i];
+    const i = cmd.w, w = C.WEAPONS[i];
+    if (!me.ammo[i]) { v.cool = 0.4; sound.empty(); return; }
     v.cool = w.every;
     if (i === C.SABER) {
       v.combo = v.comboT > 0 ? v.combo + 1 : 1;
@@ -495,7 +510,9 @@ function show(v, dt, lineDt, playing) {
   lantern.target.position.set(v.at.x + cx * 9, 0.2, v.at.z + cz * 9);
   lantern.intensity = lit ? 250 * air.lamp * (0.96 + Math.sin(clock * 23) * 0.02 + Math.sin(clock * 9.1) * 0.02) : 0;
   near.position.set(v.at.x, 3.2, v.at.z + 0.6);
-  near.intensity = lit ? 15 : 0;
+  const cutting = lit && (own ? input.weapon : mine?.[8]) === C.SABER && me.state === 'up';
+  near.color.lerp(cutting ? theirs.copy(blade).lerp(lampLight, 0.25) : lampLight, 1 - Math.exp(-dt * 12)); // the blade lights the ground too
+  near.intensity = lit ? (cutting ? 26 : 15) : 0;
   eyeV.set(v.at.x, 0.9, v.at.z).applyMatrix4(camera.matrixWorldInverse);
   const depth = -eyeV.z, ratio = renderer.getPixelRatio(), h = innerHeight * ratio;
   eyeV.applyMatrix4(camera.projectionMatrix);
@@ -521,7 +538,7 @@ function show(v, dt, lineDt, playing) {
     if (shipped) { x -= away * 0.25; z += away; }
     const seen = actors.seen.get(`w${id}`);
     if (seen) seen.hurt = Math.max(0, (seen.hurt || 0) - dt * 5);
-    actors.warden(id, num, x, z, yaw, state, dt, clock, { dash: self ? own.dash : !!w[15], hurt: seen?.hurt || 0, weapon: self ? input.weapon : w[8] });
+    actors.warden(id, num, x, z, yaw, state, dt, clock, { dash: self ? own.dash : !!w[15], hurt: seen?.hurt || 0, weapon: self ? input.weapon : w[8], color: tintOf(v, id) });
     under(x, z, 1.7);
     feet[num].visible = !shipped;
     feet[num].position.set(x, 0.08, z);
@@ -556,7 +573,7 @@ function show(v, dt, lineDt, playing) {
   sound.ear.z = v.at.z;
   const foes = v.shown.filter((u) => isFoe(v, u) && u.st !== C.S_ASLEEP && Math.hypot(u.x - v.at.x, u.z - v.at.z) < 20).length;
   sound.music(over ? 'off' : snap.stage === C.ORDER || (snap.stage === C.TRIUMPH && snap.time > 5) ? 'still' : snap.turned ? 'flight' : 'march', clamp(foes / 12, 0, 1));
-  hud.frame(dt, { snap, you: v.you, me, pause: v.me.body?.pause ?? 0 });
+  hud.frame(dt, { snap, you: v.you, me, pause: v.me.body?.pause ?? 0, held: input.weapon });
   hud.drawMap(dt, snap, v.you, own);
   hud.point(marks(v, snap), project, innerWidth, innerHeight);
 
@@ -585,7 +602,7 @@ function marks(v, snap) {
     if (snap.bells[1][3]) for (const u of snap.units) if (u[1] === C.NEST) out.push({ x: u[2], z: u[3], color: '#bfeeda', text: 'Nest' });
   } else if (snap.stage === C.ESCAPE) {
     out.push({ x: SHIP.x, z: SHIP.z, color: '#ffd98a', text: `Ship ${far(SHIP.x, SHIP.z)}` });
-    for (const d of snap.drops) if (d[3] === 4 && !d[4] && Math.hypot(d[1] - v.at.x, d[2] - v.at.z) < 45) out.push({ x: d[1], z: d[2], color: '#d8a548', text: `${C.RELIQUARY} seals` });
+    for (const d of snap.drops) if (d[3] === C.RELIC && !d[4] && Math.hypot(d[1] - v.at.x, d[2] - v.at.z) < 45) out.push({ x: d[1], z: d[2], color: '#d8a548', text: `${C.RELIQUARY} seals` });
   }
   for (const w of snap.wardens) if (w[0] !== v.you && (w[6] === 'up' || w[6] === 'down')) out.push({ x: w[3], z: w[4], color: COAT_CSS[w[1]], text: w[6] === 'down' ? `${w[2]} is down` : w[2] });
   return out;
@@ -605,6 +622,30 @@ const typed = () => $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slic
 $('name').value = store.get('name') || '';
 if (phone) document.body.classList.add('touch');
 if (Number(store.get('best'))) { $('best').hidden = false; $('best').textContent = `Your best run: ${Number(store.get('best'))} seals`; }
+
+const TINTS = [['Ice', C.TINT], ['Blue', 0x3f63ff], ['Violet', 0xa24bff], ['Pink', 0xff4db2], ['Red', 0xff3526], ['Amber', 0xffa31a], ['Green', 0x36f576]];
+const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
+function pickTint(n) {
+  tint = n;
+  lightOf(n, blade);
+  store.set('tint', n);
+  document.documentElement.style.setProperty('--tint', `#${blade.getHexString()}`);
+  let listed = false;
+  for (const b of $('tints').querySelectorAll('button')) { const on = Number(b.value) === n; listed ||= on; b.setAttribute('aria-pressed', on); }
+  $('tints').lastElementChild.classList.toggle('on', !listed);
+  $('anyTint').value = hex(n);
+}
+for (const [name, n] of TINTS) {
+  const b = document.createElement('button');
+  Object.assign(b, { type: 'button', value: n, title: name });
+  b.setAttribute('aria-label', name);
+  b.style.setProperty('--c', hex(n));
+  b.addEventListener('click', () => pickTint(n));
+  $('tints').append(b);
+}
+$('tints').insertAdjacentHTML('beforeend', '<label title="Any colour"><input type="color" id="anyTint" aria-label="Any other colour"></label>');
+$('anyTint').addEventListener('input', (e) => pickTint(parseInt(e.target.value.slice(1), 16)));
+{ const kept = Number(store.get('tint') ?? NaN); pickTint(Number.isInteger(kept) && kept >= 0 && kept <= 0xffffff ? kept : C.TINT); }
 
 let way = ''; // how to reach other players, see net.js
 const inviteLink = (code) => { const u = new URL(location.href); u.hash = ''; u.search = `?room=${code}`; return u.href; };

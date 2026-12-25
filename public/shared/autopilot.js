@@ -13,6 +13,10 @@ export class Autopilot {
     const g = this.g, p = g.players.get(this.id);
     const down = [...g.players.values()].find((q) => q.state === 'down' && q !== p);
     if (down && dist(down.b, p.b) < 30) return { at: down.b, field: g.toWardens, stop: 0.8, direct: true };
+    if (p.ammo[0] < 120) { // worth a detour
+      const box = g.drops.filter((d) => d.what > C.FLASK && d.what <= C.LIGHT && p.ammo[d.what - 1] < C.WEAPONS[d.what - 1].max && dist(d, p.b) < 9 && sees(p.b, d)).sort((x, y) => dist(x, p.b) - dist(y, p.b))[0];
+      if (box) return { at: box, field: g.toShip, stop: 0.6, direct: true };
+    }
     if (g.stage === C.ESCAPE) return { at: SHIP, field: g.toShip, stop: 2.5 };
     if (g.stage !== C.CONQUEST) return null;
     const b = g.bells.find((q) => q.open === 2) || g.bells.find((q) => q.open === 1);
@@ -36,8 +40,9 @@ export class Autopilot {
       cmd.y = angleTo(b, target);
       cmd.f = g.stage !== C.ORDER;
       if (p.ammo[1] > 0 && dist(target, b) < 6 && near.length > 2) cmd.w = 1;
-      if (dist(target, b) - target.r < 2.4) cmd.w = C.SABER;
+      if (p.ammo[C.SABER] > 0 && dist(target, b) - target.r < 2.4) cmd.w = C.SABER;
       if (p.ammo[2] > 0 && near.length > 5 && dist(target, b) > 5) cmd.w = 2;
+      cmd.w = C.drawn(p.ammo, cmd.w);
     }
     const close = near.filter((u) => dist(u, b) < 6);
     cmd.t = p.toll >= 100 && (close.length > 3 || (close.length > 1 && p.hp < 45));

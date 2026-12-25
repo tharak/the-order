@@ -27,10 +27,13 @@ Friends can lift each other up. Alone, your bell saves you once.
 | Dash, through bolts too | Space | Dash | A |
 | Ring your bell: throws everyone back | F or right button | Bell | X |
 | Send the army where you aim, call it back | Q | Send | Y |
-| Weapon | 1 2 3 for guns, 4 or V for the saber; wheel or R for the next | Weapon | B |
+| Weapon | 1 2 3 for guns, 4 or V for the saber; wheel or R for the next | its icon | B |
 
-The plasma saber never runs out. It cuts everyone in front of you, every third swing in a row goes all the way
-round, it goes through shields and burns bolts out of the air, and kills with it fill your bell twice as fast.
+Every weapon needs ammo; the number on its icon is what is left. The dead leave boxes, mostly for what you are
+short of, and every bell you ring and every cache fills you up. The saber is a katana made of light, in a colour you
+pick in the menu or while paused. It cuts everyone in front of you, every third swing in a row goes all the way
+round, it goes through shields and burns bolts out of the air, and kills with it fill your bell twice as fast. Its
+light comes back by itself up to a few swings, so you are never left with nothing.
 
 ## Play with friends
 

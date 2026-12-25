@@ -11,8 +11,9 @@ const NESTS = spots('N').length;
 
 export class Hud {
   constructor() {
-    this.acts = Object.fromEntries([...document.querySelectorAll('#acts [data-do]')].map((b) => [b.dataset.do, b]));
+    this.acts = Object.fromEntries([...document.querySelectorAll('#bar [data-do]')].map((b) => [b.dataset.do, b]));
     this.touch = matchMedia('(pointer: coarse)').matches;
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.arrows = [];
     this.sayT = 0;
     this.bigT = 0;
@@ -48,21 +49,20 @@ export class Hud {
     $('wait').querySelector('button').hidden = !text;
   }
 
-  frame(dt, { snap, you, me, pause }) {
+  /** held: the weapon in hand, which the host may not know of yet. */
+  frame(dt, { snap, you, me, pause, held }) {
     const mine = snap.wardens.find((w) => w[0] === you), turned = snap.turned;
     document.body.classList.toggle('turned', turned);
     fill($('health').firstElementChild, me.hp / C.HP);
     put($('health').lastElementChild, me.state === 'down' ? 'Down' : me.state === 'lost' ? 'Lost' : String(me.hp));
     $('health').classList.toggle('low', me.hp < 35);
-    const w = C.WEAPONS[me.weapon];
-    put($('weapon'), w.name);
-    put($('ammo'), w.box ? String(me.ammo[me.weapon]) : '');
+    C.WEAPONS.forEach((w, i) => this.arm(this.acts[`w${i}`], w, me.ammo[i], i === held));
     this.act('toll', me.toll / 100, me.toll >= 100);
     this.act('dash', 1 - pause / C.DASH_PAUSE, false);
     this.act('order', 1, false);
-    put(this.acts.order.querySelector('b'), me.order && !turned ? 'Recall' : 'Send');
+    const back = me.order && !turned, b = this.acts.order;
+    if (b.dataset.back !== String(!!back)) { b.dataset.back = !!back; b.querySelector('use').setAttribute('href', back ? '#i-recall' : '#i-send'); b.title = back ? 'Recall your army' : 'Send your army'; b.setAttribute('aria-label', b.title); }
     this.acts.order.classList.toggle('dead', turned);
-    this.act('swap', 1, false);
     this.friends(snap.wardens.filter((q) => q[0] !== you));
     this.tasks(snap, mine, me);
 
@@ -85,6 +85,19 @@ export class Hud {
   }
 
   act(name, k, ready) { const b = this.acts[name]; b.style.setProperty('--full', Math.max(0, Math.min(1, k)).toFixed(2)); b.classList.toggle('ready', ready); }
+
+  /** One weapon: how much is left of its ammo, and whether it is in hand. */
+  arm(b, w, n, held) {
+    b.classList.toggle('on', held);
+    if (b.count === n) return;
+    if (n > b.count && !this.calm) b.animate([{ transform: 'scale(1.16)' }, { transform: 'none' }], 260); // picked some up
+    b.count = n;
+    put(b.querySelector('b'), String(n));
+    b.style.setProperty('--full', (n / w.max).toFixed(3));
+    b.classList.toggle('low', n <= w.max * 0.12);
+    b.classList.toggle('dead', n === 0);
+    b.setAttribute('aria-label', `${w.name}, ${n} left`);
+  }
 
   friends(list) {
     const ul = $('friends');
@@ -196,7 +209,7 @@ export class Hud {
     const dot = (x, z, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); };
     for (const u of snap.units) if (u[1] !== C.NEST) dot(u[2], u[3], 1.8, !C.isCast(u[1]) ? '#dff3e8' : snap.turned ? '#ff4b33' : '#e8854f');
     for (const u of snap.units) if (u[1] === C.NEST) dot(u[2], u[3], 4, '#dff3e8');
-    for (const d of snap.drops) if (d[3] >= 3 && !d[4]) { g.fillStyle = '#d8a548'; g.fillRect(X(d[1]) - 3, Y(d[2]) - 3, 6, 6); }
+    for (const d of snap.drops) if (d[3] >= C.CACHE && !d[4]) { g.fillStyle = '#d8a548'; g.fillRect(X(d[1]) - 3, Y(d[2]) - 3, 6, 6); }
     snap.bells.forEach((b, i) => {
       g.strokeStyle = b[0] === 3 ? '#d8a548' : b[0] ? '#fff' : '#9aa';
       g.lineWidth = 3;

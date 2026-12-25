@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as C from '../shared/config.js';
 import { angleDiff, clamp } from '../shared/math.js';
-import { ball, box, join, lathe, piece, rock, tube } from './geo.js';
+import { ball, box, join, lathe, piece, rock, softSpot, tube } from './geo.js';
 import { bellShape } from './scenery.js';
 
 const { WADER, SKITTER, SPITTER, CANTOR, NEST, RIFLE, BULWARK, PITCHER, UMBER } = C;
@@ -60,21 +60,15 @@ const shapes = {
     box(0.14, 0.2, 0.14, 0xffe2a0, 0.55, -0.17, 0), box(0.18, 0.04, 0.18, DARK, 0.55, -0.06, 0), box(0.18, 0.04, 0.18, DARK, 0.55, -0.28, 0),
     ball(0.075, 0xb98560, 0.0, -0.07, 0.05), ball(0.075, 0xb98560, 0.4, -0.03, -0.06),
   ]),
-  // a cavalry sabre of dark iron, bent in the plane it is swung in; plasma burns along its outer edge
-  saber: () => join([
-    ...Array.from({ length: 11 }, (_, i) => { const t = i / 10, [x, z, a] = bend(t); return box(0.2, 0.06, 0.24 - t * 0.12, i % 2 ? 0x1d1a1b : 0x2a2627, x, 0, z, { turn: [0, -a, 0] }); }),
-    tube(0.045, 0.05, 0.34, 0x4a2c1c, -0.12, 0, 0, { turn: [0, 0, -Math.PI / 2] }), ball(0.08, BRONZE, -0.31, 0, 0),
-    box(0.07, 0.12, 0.42, BRONZE, 0.06, 0, 0), ...[0, 1, 2, 3].map((i) => box(0.13, 0.07, 0.04, BRONZE, 0.02 - i * 0.1, 0, -0.17 + (i === 3 ? 0.06 : 0) - Math.sin(i) * 0.02, { turn: [0, i === 3 ? 0.9 : 0, 0] })),
-    ball(0.075, 0xb98560, -0.12, 0, 0),
+  // a katana: an ordinary hilt, and a blade that is nothing but light
+  hilt: () => join([
+    tube(0.052, 0.058, 0.62, 0x1f2a33, -0.22, 0, 0, { turn: [0, 0, -Math.PI / 2] }), ...[0, 1, 2, 3, 4, 5].map((i) => box(0.075, 0.075, 0.075, 0xcdbb95, -0.46 + i * 0.094, 0.028, 0, { turn: [0, Math.PI / 4, 0] })),
+    tube(0.066, 0.066, 0.06, BRONZE, -0.54, 0, 0, { turn: [0, 0, -Math.PI / 2] }), tube(0.19, 0.19, 0.045, BRONZE, 0.1, 0, 0, { turn: [0, 0, -Math.PI / 2] }, 14), box(0.09, 0.08, 0.11, BRONZE, 0.15, 0, 0),
+    ball(0.08, 0xb98560, -0.03, 0, 0), ball(0.08, 0xb98560, -0.38, 0, 0),
   ]),
-  saberEdge: () => join([
-    ...Array.from({ length: 12 }, (_, i) => { const t = (i + 0.4) / 11.4, [x, z, a] = bend(t), w = 0.13 - t * 0.055; return box(0.2, 0.05, 0.06, 0xffa030, x + Math.sin(a) * w, 0.01, z - Math.cos(a) * w, { turn: [0, -a, 0] }); }),
-    // tongues of it, swept back towards the hand
-    ...Array.from({ length: 15 }, (_, i) => {
-      const t = (i + 0.8) / 15, [x, z, a] = bend(t), w = 0.2 - t * 0.05, long = 0.2 + (i * 5 % 4) * 0.05;
-      return piece(new THREE.ConeGeometry(0.075, long, 4), i % 2 ? 0xff4a08 : 0xff6a10, { at: [x + Math.sin(a) * w, 0, z - Math.cos(a) * w], turn: [-Math.PI / 2, -a + 0.95, 0], flat: true });
-    }),
-  ]),
+  blade: () => blade(0),
+  bladeRim: () => blade(0.05),
+  bladeGlow: () => new THREE.PlaneGeometry(2.9, 1.15).rotateX(-Math.PI / 2).translate(1.05, 0, 0.1),
   wader: () => join([
     lathe([[0.1, 0.7], [0.3, 0.85], [0.34, 1.15], [0.24, 1.5], [0.13, 1.72]], BONE, { low: BONE_LOW, turn: [0, 0, -0.16] }, 9),
     ...[0.9, 1.08, 1.26].map((y) => lathe([[0.335, y], [0.37, y + 0.03], [0.33, y + 0.07]], 0xb7c9bc, { turn: [0, 0, -0.16] }, 9)),
@@ -108,8 +102,8 @@ const shapes = {
   ]),
   nestGlow: () => join(Array.from({ length: 7 }, (_, i) => ball(0.14, 0xffffff, Math.cos(i * 0.9 + 0.3) * 0.95, 0.5 + (i % 3) * 0.45, Math.sin(i * 0.9 + 0.3) * 0.95, {}, 6))),
 };
-const CAPACITY = { castBody: 90, castEye: 90, castLeg: 180, lance: 70, shield: 40, mace: 40, basket: 30, pot: 50, crest: 2, coat: 4, gear: 4, back: 4, boot: 8, carbine: 4, saber: 4, saberEdge: 4, wader: 70, waderMaw: 70, waderArm: 140, waderLeg: 140, skitter: 50, skitterLeg: 250, spitter: 30, cantor: 1, cantorMaw: 1, cantorArm: 4, nest: 3, nestGlow: 3 };
-const GLOWING = new Set(['saberEdge', 'castEye', 'waderMaw', 'cantorMaw', 'nestGlow']);
+const CAPACITY = { castBody: 90, castEye: 90, castLeg: 180, lance: 70, shield: 40, mace: 40, basket: 30, pot: 50, crest: 2, coat: 4, gear: 4, back: 4, boot: 8, carbine: 4, hilt: 4, blade: 4, bladeRim: 4, bladeGlow: 4, wader: 70, waderMaw: 70, waderArm: 140, waderLeg: 140, skitter: 50, skitterLeg: 250, spitter: 30, cantor: 1, cantorMaw: 1, cantorArm: 4, nest: 3, nestGlow: 3 };
+const GLOWING = new Set(['blade', 'bladeRim', 'bladeGlow', 'castEye', 'waderMaw', 'cantorMaw', 'nestGlow']);
 
 const root = new THREE.Matrix4(), out = new THREE.Matrix4(), local = new THREE.Matrix4();
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), tint = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
@@ -117,9 +111,16 @@ const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler()
 export class Actors {
   constructor(scene) {
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), bright = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    const light = { fog: false, toneMapped: false }; // keeps the colour its owner picked
+    const own = {
+      blade: new THREE.MeshBasicMaterial(light),
+      bladeRim: new THREE.MeshBasicMaterial({ ...light, side: THREE.BackSide }), // seen only around the edges of the blade
+      bladeGlow: new THREE.MeshBasicMaterial({ ...light, map: softSpot(), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }),
+    };
     this.parts = {};
     for (const [name, make] of Object.entries(shapes)) {
-      const mesh = new THREE.InstancedMesh(make(), GLOWING.has(name) ? bright : solid, CAPACITY[name]);
+      const mesh = new THREE.InstancedMesh(make(), own[name] || (GLOWING.has(name) ? bright : solid), CAPACITY[name]);
+      if (name === 'bladeGlow') mesh.renderOrder = 5;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY[name] * 3).fill(1), 3);
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -256,7 +257,7 @@ export class Actors {
   }
 
   /** A warden. feet: how fast they walk; state: up, down, lost or safe. */
-  warden(id, num, x, z, yaw, state, dt, t, { dash = false, y = 0, hurt = 0, weapon = 0 } = {}) {
+  warden(id, num, x, z, yaw, state, dt, t, { dash = false, y = 0, hurt = 0, weapon = 0, color = lightOf(C.TINT) } = {}) {
     const a = this.memory(`w${id}`, x, z);
     let vx = 0, vz = 0;
     if (dt > 0) { vx = (x - a.x) / dt; vz = (z - a.z) / dt; a.pace += (Math.min(9, Math.hypot(vx, vz)) - a.pace) * Math.min(1, dt * 12); }
@@ -282,9 +283,11 @@ export class Actors {
     const k = 1 - a.swing / SWING, busy = a.swing > 0, way = a.swingWay || 1, ease = 1 - (1 - k) ** 2.2;
     const turn = !busy ? -0.75 : a.spin ? way * (3.14 - ease * 6.28) : way * (1.35 - ease * 2.7), hand = 0.48;
     const flip = busy && way < 0 ? Math.PI : 0; // the edge leads
-    this.add('saber', tint, Math.cos(turn) * hand, busy ? 1.1 : 0.95, -Math.sin(turn) * hand, flip, turn, busy ? 0 : -0.22);
-    const heat = 0.95 + Math.sin(t * 31 + num) * 0.1 + Math.sin(t * 17.3) * 0.08 + (busy ? 0.35 : 0);
-    this.add('saberEdge', eyeTint.setRGB(heat, heat, heat), Math.cos(turn) * hand, busy ? 1.1 : 0.95, -Math.sin(turn) * hand, flip, turn, busy ? 0 : -0.22);
+    const at = [Math.cos(turn) * hand, busy ? 1.1 : 0.95, -Math.sin(turn) * hand, flip, turn, busy ? 0 : -0.14];
+    this.add('hilt', tint, ...at);
+    this.add('blade', eyeTint.copy(color).lerp(WHITE, 0.82), ...at);
+    this.add('bladeRim', color, ...at);
+    this.add('bladeGlow', eyeTint.copy(color).multiplyScalar((busy ? 1.25 : 0.85) + Math.sin(t * 5 + num) * 0.06), ...at);
     return a;
   }
 }
@@ -293,5 +296,18 @@ export function swing(a, n) { a.swing = SWING; a.swingWay = n % 2 ? 1 : -1; a.sp
 const SWING = 0.26;
 const eyeTint = new THREE.Color(), coatTint = new THREE.Color();
 export { NEST, CANTOR, UMBER, SPITTER, SKITTER };
-/** Where the saber's blade is, t of the way along it: x, z and how far it has turned. */
-const bend = (t) => { const a = t * 0.85; return [0.12 + Math.sin(a) * 1.75, 1.75 * (1 - Math.cos(a)), a]; };
+/** The blade, seen from the side: gently curved, the edge on the outside, cut at a slant at the tip. grow makes it larger all round. */
+function blade(grow) {
+  const BEND = 0.34, R = 1.95 / BEND, edge = [], back = [];
+  const at = (t, w) => { const a = t * BEND; return new THREE.Vector2(0.17 + Math.sin(a) * R + Math.sin(a) * w, R * (1 - Math.cos(a)) - Math.cos(a) * w); };
+  for (let i = 0; i <= 14; i++) { const t = (i / 14) * 0.91; edge.push(at(t, 0.085 - t * 0.022 + grow)); }
+  for (let i = 0; i <= 14; i++) { const t = i / 14 + (i === 14 ? grow / 2 : 0); back.push(at(t, -0.055 + t * 0.012 - grow)); }
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape([...edge, ...back.reverse()]), { depth: 0.05 + grow, bevelEnabled: false });
+  return g.translate(0, 0, -(0.05 + grow) / 2).rotateX(Math.PI / 2);
+}
+/** A colour as light: as bright as it can be. Black, which no light is, becomes white. */
+export function lightOf(rgb, to = new THREE.Color()) {
+  to.set(rgb);
+  const m = Math.max(to.r, to.g, to.b);
+  return m < 0.004 ? to.set(0xffffff) : to.multiplyScalar(1 / m);
+}

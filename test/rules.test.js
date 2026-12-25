@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as C from '../public/shared/config.js';
 import { Autopilot } from '../public/shared/autopilot.js';
-import { FLASK, Game, RELIC } from '../public/shared/game.js';
-import { BELLS, LANDING_SPOT, PLAN, COLS, SHIP, reach, spots } from '../public/shared/map.js';
+import { Game } from '../public/shared/game.js';
+import { BELLS, LANDING_SPOT, PLAN, COLS, SHIP, onDeck, reach, spots } from '../public/shared/map.js';
 import { Field, canStand, open } from '../public/shared/nav.js';
+import { Room } from '../public/shared/room.js';
 
 const still = { m: null, y: 0, f: false, j: false, t: false, o: false, d: 0, w: 0 };
 const run = (g, seconds, each = () => {}) => { const seen = []; for (let i = 0; i < seconds * C.TICK_RATE; i++) { each(i); g.step(); seen.push(...g.events); g.events = []; } return seen; };
@@ -63,7 +64,9 @@ test('the ninth bell turns every soldier, wherever they were posted', () => {
   const close = g.units.filter((u) => Math.hypot(u.x - p.b.x, u.z - p.b.z) < C.TOLL_RADIUS);
   assert.ok(close.every((u) => u.st === C.S_STUN), 'the bell gives a moment to run');
   assert.equal(p.hp, C.HP);
-  assert.ok(g.drops.some((d) => d.what === RELIC));
+  assert.ok(g.drops.some((d) => d.what === C.RELIC));
+  const stores = g.drops.filter((d) => d.what > C.FLASK && d.what <= C.LIGHT && onDeck(d));
+  assert.ok(stores.length >= 4 && stores.every((d) => canStand(d.x, d.z)), 'there is ammo on the ship, within reach');
 });
 
 test('soldiers do not hurt their warden before the order, and do after it', () => {
@@ -130,6 +133,53 @@ test('the saber spares the Cast while they are loyal', () => {
   assert.equal(u.hp, u.max);
 });
 
+test('every weapon runs dry, the next one is drawn, and the saber always finds a little light again', () => {
+  const [g, p] = escape();
+  p.b.mode = C.UP;
+  for (let w = 0; w < C.WEAPONS.length; w++) {
+    p.ammo = C.WEAPONS.map((_, i) => (i === w ? 2 : 0));
+    p.weapon = w; p.cool = 0; p.glow = -9; // its light stays away for now
+    const seen = run(g, 0.9 + C.WEAPONS[w].every, () => g.command('a', { ...still, f: true, w }));
+    assert.equal(seen.filter((e) => e.e === 'shot' || e.e === 'slash').length, 2, `${C.WEAPONS[w].name} fires twice with two left`);
+    assert.equal(p.ammo[w], 0);
+  }
+  p.ammo = [0, 4, 0, 0]; p.weapon = 0;
+  g.command('a', { ...still, f: true, w: 1 });
+  assert.equal(p.weapon, 1);
+  p.ammo = [0, 0, 0, 0]; p.glow = 0;
+  run(g, C.GLOW_EVERY * (C.GLOW_TO + 3), () => g.command('a', still));
+  assert.deepEqual(p.ammo, [0, 0, 0, C.GLOW_TO]);
+});
+
+test('the dead leave ammo for what a warden is short of; full weapons leave it lying', () => {
+  const [g, p] = escape(), got = [0, 0, 0, 0];
+  for (let w = 0; w < 4; w++) {
+    p.ammo = C.WEAPONS.map((q, i) => (i === w ? 0 : q.max));
+    for (let i = 0; i < 40; i++) if (g.wanted(p) === w) got[w]++;
+    assert.ok(got[w] > 30, `${C.WEAPONS[w].name}: ${got[w]} of 40`);
+  }
+  p.ammo = C.WEAPONS.map((q) => q.max);
+  p.ammo[1] = 0;
+  g.drops = [];
+  g.drop(p.b.x, p.b.z, C.ROUNDS);
+  g.drop(p.b.x, p.b.z, C.SHELLS);
+  g.step();
+  assert.deepEqual(g.drops.map((d) => d.what), [C.ROUNDS]);
+  assert.equal(p.ammo[1], C.WEAPONS[1].box);
+});
+
+test('a warden picks the colour of their saber, and everyone sees it', () => {
+  const room = new Room({ seed: 1 });
+  let seen = null;
+  room.join('a', 'Ann', () => {});
+  room.join('b', 'Bea', (m) => { if (m.t === 'snap') seen = m; });
+  room.receive('a', { t: 'cmd', s: 1, c: 0xff3355 });
+  room.receive('a', { t: 'cmd', s: 2, c: 'url(x)' });
+  for (let i = 0; i < 4; i++) room.tick();
+  assert.equal(seen.wardens.find((w) => w[0] === 'a')[16], 0xff3355);
+  assert.equal(seen.wardens.find((w) => w[0] === 'b')[16], C.TINT);
+});
+
 test('alone, the bell saves you once; the second time is the end', () => {
   const [g, p] = escape();
   p.last = 1;
@@ -182,7 +232,7 @@ test('kills after the order pay seals, and flasks heal', () => {
   assert.equal(p.seals, C.KINDS[C.BULWARK].seals);
   p.hp = 50;
   g.drops = [];
-  g.drop(p.b.x, p.b.z, FLASK);
+  g.drop(p.b.x, p.b.z, C.FLASK);
   g.step();
   assert.equal(p.hp, 85);
 });
