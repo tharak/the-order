@@ -32,7 +32,7 @@ test('two browsers meet in a room, move, and leave', async () => {
 
     const x0 = a.snap.me.body.slice(0, 2);
     for (let n = 1; n <= 20; n++) {
-      a.ws.send(JSON.stringify({ t: 'cmd', s: n, m: n < 10 ? -1 : -2, y: 0, d: 5, w: 0, f: 1, j: 0, b: 0, o: 0 }));
+      a.ws.send(JSON.stringify({ t: 'cmd', s: n, m: n < 10 ? -1 : -2, y: 0, d: 5, f: 1, j: 0, b: 0, o: 0 }));
       await new Promise((r) => setTimeout(r, 33));
     }
     await until(() => a.snap.me.ack === 20, 'the acknowledgement');

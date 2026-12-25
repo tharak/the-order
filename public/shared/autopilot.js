@@ -2,7 +2,7 @@
 import * as C from './config.js';
 import { SHIP, onDeck, reach, sees, spots } from './map.js';
 import { Field } from './nav.js';
-import { angleTo, dist } from './math.js';
+import { angleDiff, angleTo, dist } from './math.js';
 
 const { isCast, NEST, S_ASLEEP, S_KNEEL } = C;
 
@@ -13,8 +13,8 @@ export class Autopilot {
     const g = this.g, p = g.players.get(this.id);
     const down = [...g.players.values()].find((q) => q.state === 'down' && q !== p);
     if (down && dist(down.b, p.b) < 30) return { at: down.b, field: g.toWardens, stop: 0.8, direct: true };
-    if (p.ammo[0] < 120) { // worth a detour
-      const box = g.drops.filter((d) => d.what > C.FLASK && d.what <= C.LIGHT && p.ammo[d.what - 1] < C.WEAPONS[d.what - 1].max && dist(d, p.b) < 9 && sees(p.b, d)).sort((x, y) => dist(x, p.b) - dist(y, p.b))[0];
+    if (p.hp < 60) { // worth a detour
+      const box = g.drops.filter((d) => d.what === C.FLASK && dist(d, p.b) < 9 && sees(p.b, d)).sort((x, y) => dist(x, p.b) - dist(y, p.b))[0];
       if (box) return { at: box, field: g.toShip, stop: 0.6, direct: true };
     }
     if (g.stage === C.ESCAPE) return { at: SHIP, field: g.toShip, stop: 2.5 };
@@ -31,20 +31,20 @@ export class Autopilot {
 
   command() {
     const g = this.g, p = g.players.get(this.id), b = p.b;
-    const cmd = { m: null, y: p.yaw, f: false, j: false, t: false, o: false, d: 0, w: 0 };
+    const cmd = { m: null, y: p.yaw, f: false, j: false, t: false, o: false, d: 0, throw: false, push: false, pull: false };
     if (p.state === 'lost' || p.state === 'safe') return cmd;
     const foe = (u) => (isCast(u.kind) ? g.turned : true) && u.st !== S_KNEEL;
-    const near = g.units.filter((u) => foe(u) && dist(u, b) < 17).sort((x, y) => dist(x, b) - dist(y, b));
+    const near = g.units.filter((u) => foe(u) && dist(u, b) < 17).sort((x, y) => dist(x, b) - x.r - dist(y, b) + y.r);
     const target = near.find((u) => sees(b, u) && !(u.st === S_ASLEEP && dist(u, b) > 12));
-    if (target) {
+    const gap = target ? dist(target, b) - target.r : 99, close = near.filter((u) => dist(u, b) < 6);
+    if (target && g.stage !== C.ORDER) {
       cmd.y = angleTo(b, target);
-      cmd.f = g.stage !== C.ORDER;
-      if (p.ammo[1] > 0 && dist(target, b) < 6 && near.length > 2) cmd.w = 1;
-      if (p.ammo[C.SABER] > 0 && dist(target, b) - target.r < 2.4) cmd.w = C.SABER;
-      if (p.ammo[2] > 0 && near.length > 5 && dist(target, b) > 5) cmd.w = 2;
-      cmd.w = C.drawn(p.ammo, cmd.w);
+      const ahead = (range, arc) => near.filter((u) => u.kind !== NEST && u.r < 0.7 && u.st < C.S_FLUNG && dist(u, b) < range && Math.abs(angleDiff(cmd.y, angleTo(b, u))) < arc && sees(b, u)).length;
+      cmd.f = gap < C.CUT.range - 0.2;
+      if (p.push <= 0 && (ahead(6, C.PUSH.arc) >= 3 || (p.hp < 50 && ahead(5, C.PUSH.arc) >= 1))) cmd.push = true;
+      else if (p.pull <= 0 && gap > 4 && p.hp > 35 && ahead(C.PULL.range, C.PULL.arc) >= 1) cmd.pull = true;
+      else if (!p.blade && gap > 2.6 && gap < 9) cmd.throw = true;
     }
-    const close = near.filter((u) => dist(u, b) < 6);
     cmd.t = p.toll >= 100 && (close.length > 3 || (close.length > 1 && p.hp < 45));
     const goal = this.goal();
     let dx = 0, dz = 0;
@@ -55,10 +55,12 @@ export class Autopilot {
         if (way) { dx += way[0]; dz += way[1]; }
       } else if (g.stage === C.CONQUEST && this.g.bells.some((q) => q.busy)) { this.wander += 0.02; dx += Math.cos(this.wander) * 0.7; dz += Math.sin(this.wander) * 0.7; }
     }
-    // keep them off
+    // at those who can be cut down, unless there are too many or the ship is waiting; away from the big ones between their blows
+    const hunt = target && target.kind !== C.UMBER && gap < (g.stage === C.ESCAPE ? 4 : 11) && !p.blade && (p.hp > 40 || gap < 3);
+    if (hunt && gap > 1.6) { const a = angleTo(b, target); dx = dx * 0.2 + Math.cos(a) * 1.2; dz = dz * 0.2 + Math.sin(a) * 1.2; }
     for (const u of close) {
-      const d = dist(u, b), k = u.r > 0.7 ? 7 : 3.4;
-      if (d < k) { dx += ((b.x - u.x) / d) * (k - d) * 0.5; dz += ((b.z - u.z) / d) * (k - d) * 0.5; }
+      const d = dist(u, b), k = u.r > 0.7 ? (u.st === C.S_WINDUP ? 6.5 : 2.5) : p.blade ? 3 : u.st === C.S_WINDUP ? 2.2 : 1.1;
+      if (d < k) { dx += ((b.x - u.x) / d) * (k - d) * 0.6; dz += ((b.z - u.z) / d) * (k - d) * 0.6; }
     }
     for (const l of g.lobs) {
       const d = Math.hypot(b.x - l.x, b.z - l.z) || 0.1;

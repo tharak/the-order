@@ -56,7 +56,7 @@ export class Room {
     if (!c || !msg) return;
     if (msg.t === 'again' && this.game.stage === C.OVER && this.game.stageT > 2) { this.again(); return; }
     if (msg.t !== 'cmd' || !Number.isInteger(msg.s)) return;
-    if (Number.isInteger(msg.c)) this.game.players.get(id).tint = msg.c & 0xffffff; // a new colour for the saber
+    if (Number.isInteger(msg.c)) this.game.players.get(id).tint = msg.c & 0xffffff; // a new colour for the katana
     c.queue.push({
       s: msg.s,
       view: finite(msg.k) ? msg.k : this.game.tick,
@@ -64,11 +64,13 @@ export class Room {
         m: finite(msg.m) ? msg.m : null,
         y: finite(msg.y) ? msg.y % (Math.PI * 2) : 0,
         d: finite(msg.d) ? msg.d : 0,
-        w: Number.isInteger(msg.w) && msg.w > 0 && msg.w < C.WEAPONS.length ? msg.w : 0,
-        f: msg.f === 1, j: msg.j === 1, t: msg.b === 1, o: msg.o === 1,
+        f: msg.f === 1, j: msg.j === 1, t: msg.b === 1, o: msg.o === 1, throw: msg.h === 1, push: msg.p === 1, pull: msg.q === 1,
       },
     });
-    if (c.queue.length > 12) c.queue.shift();
+    if (c.queue.length > 12) { // too late to walk, but what was pressed still counts
+      const { cmd } = c.queue.shift();
+      for (const k of ['j', 't', 'o', 'throw', 'push', 'pull']) c.queue[0].cmd[k] ||= cmd[k];
+    }
   }
 
   tick() {
@@ -94,7 +96,7 @@ export class Room {
     const g = this.game;
     const units = g.units.map((u) => [u, [u.id, u.kind, r2(u.x), r2(u.z), r2(u.yaw % (Math.PI * 2)), u.st, Math.ceil((u.hp / u.max) * 20)]]);
     const wardens = [...g.players.values()].map((p) => [
-      p.id, p.num, p.name, r2(p.b.x), r2(p.b.z), r2(p.yaw), p.state, Math.ceil(p.hp), p.weapon,
+      p.id, p.num, p.name, r2(p.b.x), r2(p.b.z), r2(p.yaw), p.state, Math.ceil(p.hp), +!!p.blade,
       p.hush, p.cast, p.seals, +p.firing, p.state === 'down' ? r2(p.revive / C.REVIVE_TIME) : 0, Math.ceil(p.downT), +(p.b.dash > 0), p.tint,
     ]);
     const orders = [...g.players.values()].filter((p) => p.order).map((p) => [p.num, r2(p.order.x), r2(p.order.z)]);
@@ -114,8 +116,7 @@ export class Room {
         drops: g.drops.filter((d) => d.what >= C.CACHE || close(d.x, d.z)).map((d) => [d.id, r2(d.x), r2(d.z), d.what, +d.open]),
         ev: c.events.filter((e) => e.x === undefined || e.e === 'bell' || close(e.x, e.z)),
         me: {
-          ack: c.ack, eye: eye.id, body: BODY_KEYS.map((k) => p.b[k]), state: p.state, hp: Math.ceil(p.hp), weapon: p.weapon,
-          ammo: p.ammo,
+          ack: c.ack, eye: eye.id, body: BODY_KEYS.map((k) => p.b[k]), state: p.state, hp: Math.ceil(p.hp), push: r2(p.push), pull: r2(p.pull), throw: p.blade ? C.THROW.pause : r2(p.throw),
           toll: Math.floor(p.toll), last: p.last, order: !!p.order,
         },
       });

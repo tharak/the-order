@@ -1,10 +1,10 @@
 // Keyboard and mouse, two thumbs, or a gamepad. All produce the same command.
-import { drawn } from '../shared/config.js';
+import { PULL, PUSH, THROW } from '../shared/config.js';
 import { clamp } from '../shared/math.js';
 
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'dash', ShiftLeft: 'dash', KeyF: 'toll', KeyE: 'toll', KeyQ: 'order', Digit1: 'w0', Digit2: 'w1', Digit3: 'w2', Digit4: 'w3', KeyV: 'w3', KeyR: 'swap',
+  Space: 'dash', ShiftLeft: 'dash', KeyQ: 'pull', KeyE: 'push', KeyR: 'throw', KeyF: 'toll', KeyC: 'order', KeyG: 'order',
 };
 
 export class Input {
@@ -16,7 +16,6 @@ export class Input {
     this.move = { x: 0, y: 0 };
     this.aim = { x: 0, y: 0 };
     this.yaw = 0;
-    this.weapon = 0;
     this.touch = matchMedia('(pointer: coarse)').matches;
     this.pad = false; // a gamepad was used last
     this.buttons = {};
@@ -40,12 +39,11 @@ export class Input {
       if (!this.active || this.touch) return;
       this.pad = false;
       if (e.button === 0) this.mouse.down = true;
-      if (e.button === 2) this.once.toll = true;
+      if (e.button === 2) this.once.throw = true;
       if (e.button === 1) { e.preventDefault(); this.once.order = true; }
     });
     addEventListener('mousemove', (e) => { if (this.touch) return; this.mouse.x = e.clientX; this.mouse.y = e.clientY; if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.pad = false; });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.down = false; });
-    canvas.addEventListener('wheel', (e) => { if (this.active) this.once[e.deltaY > 0 ? 'swap' : 'back'] = true; }, { passive: true });
     this.thumbs(canvas);
   }
 
@@ -93,7 +91,8 @@ export class Input {
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
     for (const b of document.querySelectorAll('#bar [data-do]')) {
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (this.active) this.once[b.dataset.do] = true; });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (this.active) this.once[b.dataset.do] = this.held[b.dataset.do] = true; });
+      for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => { this.held[b.dataset.do] = false; });
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     }
   }
@@ -103,7 +102,7 @@ export class Input {
     try { p = [...navigator.getGamepads()].find((g) => g?.connected && g.mapping === 'standard'); } catch { /* not allowed here */ }
     if (!p) return null;
     const dead = (x, y) => { const d = Math.hypot(x, y); return d < 0.22 ? { x: 0, y: 0 } : { x: x / Math.max(1, d), y: y / Math.max(1, d) }; };
-    const map = { 0: 'dash', 4: 'dash', 5: 'toll', 2: 'toll', 3: 'order', 1: 'swap', 9: 'pause' };
+    const map = { 0: 'dash', 6: 'pull', 4: 'push', 5: 'throw', 2: 'toll', 3: 'order', 9: 'pause' };
     for (const [i, k] of Object.entries(map)) {
       const on = p.buttons[i]?.pressed;
       if (on && !this.buttons[i]) { this.pad = true; if (k === 'pause') this.onPause(); else this.once[k] = true; }
@@ -111,35 +110,34 @@ export class Input {
     }
     const move = dead(p.axes[0], p.axes[1]), aim = dead(p.axes[2], p.axes[3]);
     if (move.x || move.y || aim.x || aim.y) this.pad = true;
-    return { move, aim, fire: p.buttons[7]?.pressed || p.buttons[6]?.pressed };
+    return { move, aim, cut: p.buttons[7]?.pressed };
   }
 
   /**
    * One tick's command. toGround turns a place on the screen into one in the valley; me is where the
-   * warden is; assist(yaw) bends a thumb's aim towards somebody close to it; ammo tells what can be drawn.
+   * warden is; assist(yaw) bends a thumb's aim towards somebody close to it; nearest(far) is the way to
+   * the closest foe within that many metres, or null.
    */
-  take({ me, toGround, assist, ammo }) {
+  take({ me, toGround, assist, nearest }) {
     const h = this.held, o = this.once, pad = this.gamepad();
     let x = (h.right ? 1 : 0) - (h.left ? 1 : 0) + this.move.x, y = (h.down ? 1 : 0) - (h.up ? 1 : 0) + this.move.y;
     if (pad && this.pad) { x += pad.move.x; y += pad.move.y; }
     const walking = Math.hypot(x, y) > 0.18, m = walking ? Math.atan2(y, x) : null;
-    let fire = false, d = 11;
+    let cut = false, d = 11;
     const stick = this.pad && pad ? pad.aim : this.touch ? this.aim : null;
     if (stick) {
       const pull = Math.hypot(stick.x, stick.y);
-      if (pull > 0.25) { this.yaw = assist(Math.atan2(stick.y, stick.x)); fire = pull > (this.touch ? 0.45 : 0.3) && (this.touch || this.pad); }
+      if (pull > 0.25) { this.yaw = assist(Math.atan2(stick.y, stick.x)); cut = pull > (this.touch ? 0.45 : 0.3); }
       else if (walking) this.yaw = m;
-      if (this.pad && pad?.fire) { fire = true; if (pull <= 0.25) this.yaw = assist(this.yaw); }
+      if (h.cut || o.cut || (this.pad && pad?.cut)) cut = true;
+      // a thumb that presses a button does not aim: whatever it does goes to the closest foe
+      if (pull <= 0.25) { const far = o.pull ? PULL.range : o.throw ? THROW.range : o.push ? PUSH.range : cut ? 5 : 0; if (far) this.yaw = nearest(far) ?? this.yaw; }
     } else {
       const g = toGround(this.mouse.x, this.mouse.y);
       if (g) { this.yaw = Math.atan2(g.z - me.z, g.x - me.x); d = Math.hypot(g.x - me.x, g.z - me.z); }
-      fire = this.mouse.down;
+      cut = this.mouse.down;
     }
-    const has = (w) => ammo[w] > 0, all = ammo.length;
-    for (let w = 0; w < all; w++) if (o[`w${w}`] && has(w)) this.weapon = w;
-    if (o.swap || o.back) { const s = o.back ? all - 1 : 1; let w = (this.weapon + s) % all; for (let i = 0; i < all && !has(w); i++) w = (w + s) % all; this.weapon = w; }
-    this.weapon = drawn(ammo, this.weapon);
-    const cmd = { m, y: this.yaw, d, w: this.weapon, f: fire, j: !!o.dash, t: !!o.toll, o: !!o.order };
+    const cmd = { m, y: this.yaw, d, f: cut, j: !!o.dash, t: !!o.toll, o: !!o.order, throw: !!o.throw, push: !!o.push, pull: !!o.pull };
     this.once = {};
     return cmd;
   }

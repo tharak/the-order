@@ -103,14 +103,6 @@ export class Sound {
   gong(n) { this.bell(103.8, 0.5 + Math.min(0.3, n * 0.04), 6, null, 1); }
   toll(pos, mine) { this.bell(mine ? 392 : 440, 0.5, 2.6, pos); this.tone('sine', 120, 34, 0.6, 0.7, pos); }
 
-  shot(w, pos, mine) {
-    if (!mine && !this.rare(`shot${w}`, 0.05)) return;
-    const v = mine ? 1 : 0.55;
-    if (w === 0) { this.hiss('bandpass', 1500, 0.07, 0.5 * v, pos); this.tone('triangle', 320, 70, 0.09, 0.45 * v, pos); }
-    else if (w === 1) { this.hiss('lowpass', 2400, 0.22, 0.9 * v, pos); this.tone('sine', 170, 40, 0.22, 0.8 * v, pos); }
-    else { this.tone('sine', 240, 50, 0.3, 0.7 * v, pos); this.hiss('bandpass', 500, 0.18, 0.6 * v, pos); }
-  }
-
   /** Air being parted, and a clear note, as if a glass had been struck. */
   slash(pos, mine, spin) {
     if (!mine && !this.rare('slash', 0.06)) return;
@@ -119,6 +111,30 @@ export class Sound {
     this.hiss('highpass', 5200, 0.07, 0.16 * v, pos, t + 0.03);
     const f = spin ? 1320 : 1760;
     [[1, 0.13], [2.76, 0.05], [5.4, 0.02]].forEach(([k, g]) => this.tone('sine', f * k, f * k * 0.995, spin ? 0.5 : 0.28, g * v, pos, t + 0.02));
+  }
+
+  /** The katana leaves the hand; it whirs until it is back. */
+  hurl(pos, mine) { this.slash(pos, mine, true); }
+  whir(pos) { this.hiss('bandpass', 1250, 0.09, 0.3, pos, 0, 2.4); }
+  caught(pos, mine) { const v = mine ? 1 : 0.5; this.tone('sine', 1760, 1750, 0.22, 0.09 * v, pos); this.tone('triangle', 420, 260, 0.05, 0.3 * v, pos); }
+
+  /** A blow of air, or one that is drawn in. */
+  push(pos) { this.tone('sine', 150, 34, 0.4, 0.9, pos); this.hiss('lowpass', 900, 0.35, 0.75, pos); this.hiss('bandpass', 420, 0.5, 0.4, pos, 0, 1.4); }
+  pull(pos) { this.tone('sine', 44, 190, 0.34, 0.6, pos); this.swell(700, 0.34, 0.6, pos); }
+  swell(freq, time, peak, pos) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.at(pos);
+    s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(freq * 0.4, t);
+    f.frequency.exponentialRampToValueAtTime(freq * 2.2, t + time);
+    this.env(g, peak, time, 0.07, t);
+    s.connect(f).connect(g); s.start(t, Math.random()); s.stop(t + time + 0.15);
+  }
+  /** Somebody lands on the ground. */
+  fall(pos, wall) {
+    if (!this.rare('fall', 0.05)) return;
+    this.tone('sine', 105, 42, 0.16, wall ? 0.8 : 0.5, pos);
+    this.hiss('lowpass', wall ? 1500 : 600, wall ? 0.22 : 0.12, wall ? 0.7 : 0.4, pos);
   }
 
   volley(kind, pos) {
@@ -142,11 +158,10 @@ export class Sound {
   dash(pos) { this.hiss('bandpass', 750, 0.2, 0.35, pos); }
   hurt() { if (this.rare('hurt', 0.1)) { this.tone('sawtooth', 160, 70, 0.18, 0.4); this.hiss('lowpass', 900, 0.12, 0.5); } }
   down() { this.tone('sawtooth', 220, 55, 1, 0.35); }
-  get(what) { const f = what === 0 ? 520 : what >= 5 ? 392 : 660; [1, 1.25, 1.5].forEach((k, i) => this.tone('triangle', f * k, f * k, 0.14, 0.2, null, this.ctx ? this.ctx.currentTime + i * 0.07 : 0)); }
+  get(what) { const f = what === 0 ? 520 : what >= 1 ? 392 : 660; [1, 1.25, 1.5].forEach((k, i) => this.tone('triangle', f * k, f * k, 0.14, 0.2, null, this.ctx ? this.ctx.currentTime + i * 0.07 : 0)); }
   order() { this.tone('triangle', 330, 330, 0.12, 0.24); this.tone('triangle', 440, 440, 0.2, 0.24, null, this.ctx ? this.ctx.currentTime + 0.1 : 0); }
   silence() { this.tone('triangle', 330, 300, 0.12, 0.16); }
   roar(pos) { this.tone('sawtooth', 95, 48, 2.2, 0.55, pos); this.tone('sawtooth', 142, 70, 2, 0.35, pos); this.hiss('bandpass', 500, 2, 0.5, pos); }
-  empty() { this.hiss('highpass', 3500, 0.02, 0.25); }
 
   /** Drums, played a little ahead of time. mood: march, hush, still or flight; heat from 0 to 1. */
   music(mood, heat) {

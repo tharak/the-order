@@ -2,15 +2,23 @@
 import * as C from './config.js';
 import { BELLS, LANDING_SPOT, SHIP, onDeck, reach, sees, slide, spots } from './map.js';
 import { Field, centre, clearWay, open, standNear } from './nav.js';
-import { newBody, stepBody } from './body.js';
+import { newBody, stepBlade, stepBody, throwBlade } from './body.js';
 import { angleDiff, angleTo, clamp, dice, dist } from './math.js';
 
-const { FLASK, CACHE, RELIC, LIGHT, SABER } = C;
+const { FLASK, CACHE, RELIC } = C;
 const { DT, KINDS, WADER, SKITTER, SPITTER, CANTOR, NEST, RIFLE, BULWARK, PITCHER, UMBER, isCast } = C;
-const { S_STAND, S_WALK, S_WINDUP, S_STRIKE, S_STUN, S_RISE, S_ASLEEP, S_KNEEL } = C;
-const IDLE = { m: null, y: 0, f: false, j: false, t: false, o: false, d: 0, w: 0 };
+const { S_STAND, S_WALK, S_WINDUP, S_STRIKE, S_STUN, S_RISE, S_ASLEEP, S_KNEEL, S_FLUNG, S_FALLEN, S_GETUP } = C;
+const IDLE = { m: null, y: 0, f: false, j: false, t: false, o: false, d: 0, throw: false, push: false, pull: false };
+const floored = (u) => u.st === S_FLUNG || u.st === S_FALLEN || u.st === S_GETUP;
+const heavy = (u) => u.r > 0.7; // too big for magic to lift
 const SQUAD = [RIFLE, RIFLE, BULWARK, RIFLE, PITCHER]; // the mix in which soldiers come
 const HOLDING = 0, NESTS = 1, CHOIR = 2; // the three tasks, one for each bell
+
+/** Whether x, z is within r of the way from a to b. */
+function onWay(a, b, x, z, r) {
+  const dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz, t = l ? clamp(((x - a.x) * dx + (z - a.z) * dz) / l, 0, 1) : 0;
+  return (a.x + dx * t - x) ** 2 + (a.z + dz * t - z) ** 2 < r * r;
+}
 
 export class Game {
   constructor({ seed = Math.floor(Math.random() * 1e9), start = 'landing' } = {}) {
@@ -140,7 +148,7 @@ export class Game {
     const friend = this.standing()[0];
     const at = this.around(friend?.b ?? this.home, 1, 3);
     const p = {
-      id, num, name, b: newBody(at.x, at.z), yaw: 0, hp: C.HP, weapon: 0, ammo: C.WEAPONS.map((w) => w.ammo), tint: C.TINT, glow: 0, cool: 0,
+      id, num, name, b: newBody(at.x, at.z), yaw: 0, hp: C.HP, tint: C.TINT, cool: 0, push: 0, pull: 0, throw: 0, blade: null, sweep: null, dashed: new Set(),
       toll: 60, safeT: 0, downT: 0, revive: 0, state: 'up', order: null, last: 0, combo: 0, comboT: 0, hush: 0, cast: 0, seals: 0, heading: 0, firing: false,
     };
     this.players.set(id, p);
@@ -159,40 +167,40 @@ export class Game {
     const b = p.b;
     if (this.stage === C.OVER) cmd = IDLE;
     p.yaw = cmd.y;
-    if (stepBody(b, cmd)) this.tell('dash', { id });
+    const rewind = clamp(this.tick - view, 0, C.MAX_REWIND), from = { x: b.x, z: b.z };
+    let dashing = b.dash > 0;
+    if (stepBody(b, cmd)) { this.tell('dash', { id }); p.dashed.clear(); dashing = true; }
     if (cmd.m !== null) p.heading += angleDiff(p.heading, cmd.m) * 0.06;
     p.firing = false;
     if (p.state !== 'up') return;
-    if (cmd.w !== p.weapon && p.ammo[cmd.w] > 0) { p.weapon = cmd.w; p.cool = Math.max(p.cool, 0.2); }
-    if (cmd.f && b.dash <= 0) { p.firing = true; if (p.cool <= 0) this.fire(p, clamp(this.tick - view, 0, C.MAX_REWIND)); }
+    if (dashing) this.dashThrough(p, from, rewind);
+    if (cmd.push && p.push <= 0) { p.push = C.PUSH.pause; this.push(p, rewind); }
+    if (cmd.pull && p.pull <= 0) { p.pull = C.PULL.pause; this.pull(p, rewind); }
+    if (!p.blade && b.dash <= 0 && this.stage !== C.ORDER) {
+      if (cmd.throw && p.throw <= 0) this.hurl(p, rewind);
+      else if (cmd.f && p.cool <= 0) this.slash(p, rewind);
+    }
+    p.firing = cmd.f && !p.blade;
     if (cmd.t && p.toll >= 100) { p.toll = 0; this.toll(p); }
     if (cmd.o) this.order(p, cmd);
   }
 
-  fire(p, rewind) {
-    if (p.ammo[p.weapon] <= 0) return;
-    p.ammo[p.weapon]--;
-    if (p.weapon === SABER) this.slash(p, rewind); else this.shootFrom(p, rewind);
-    p.weapon = C.drawn(p.ammo, p.weapon);
+  /** Whether a warden's blade can hurt this one. */
+  prey(u) { return u.st !== S_KNEEL && (!isCast(u.kind) || this.turned); }
+
+  /** The katana meets somebody. A shield stops it from the front, as long as its bearer is on their feet. */
+  cut(u, dmg, p, a, shove = 6) {
+    const stopped = u.kind === BULWARK && !floored(u) && u.st !== S_STUN && u.st !== S_ASLEEP && Math.abs(angleDiff(u.yaw, a + Math.PI)) < 1.1;
+    if (stopped) this.tell('clink', { x: r2(u.x - Math.cos(a) * 0.6), z: r2(u.z - Math.sin(a) * 0.6), id: u.id });
+    if (u.kind !== NEST && u.st !== S_FLUNG) { const k = heavy(u) ? 1 : shove; u.kx += Math.cos(a) * k; u.kz += Math.sin(a) * k; }
+    p.cutting = true;
+    this.hurt(u, stopped ? dmg * C.SHIELDED : dmg, p.id, a);
+    p.cutting = false;
   }
 
-  /** One shot of a gun. */
-  shootFrom(p, rewind) {
-    const w = C.WEAPONS[p.weapon], b = p.b, turns = [];
-    p.cool += w.every;
-    const from = Math.min(0.8, reach(b.x, b.z, Math.cos(p.yaw), Math.sin(p.yaw), 0.8));
-    const x = b.x + Math.cos(p.yaw) * from, z = b.z + Math.sin(p.yaw) * from;
-    for (let i = 0; i < w.pellets; i++) {
-      const spread = w.pellets > 1 ? ((i / (w.pellets - 1)) * 2 - 1) * w.spread + (this.roll() - 0.5) * 0.05 : (this.roll() * 2 - 1) * w.spread;
-      turns.push(Math.round((p.yaw + spread) * 1000) / 1000);
-    }
-    for (const a of turns) this.shoot({ x, z, a, speed: w.speed, range: w.range, dmg: w.dmg, foe: false, by: p.id, rewind, pierce: w.pierce || 0, blast: w.blast || 0 });
-    this.tell('shot', { o: p.id, w: p.weapon, x: r2(x), z: r2(z), a: turns });
-  }
-
-  /** One swing of the saber. */
+  /** One swing of the katana. */
   slash(p, rewind) {
-    const w = C.WEAPONS[SABER], b = p.b;
+    const w = C.CUT, b = p.b;
     p.cool += w.every;
     p.combo = p.comboT > 0 ? p.combo + 1 : 1;
     p.comboT = w.every + C.COMBO_TIME;
@@ -203,23 +211,135 @@ export class Game {
       return spin || d < r + 0.6 || Math.abs(angleDiff(p.yaw, Math.atan2(dz, dx))) < w.arc + Math.asin(Math.min(1, r / d));
     };
     this.tell('slash', { id: p.id, a: r2(p.yaw), n: p.combo });
-    p.cutting = true;
-    for (const u of [...this.units]) {
-      if ((isCast(u.kind) && !this.turned) || !within(u.hx[i], u.hz[i], u.r) || !sees(b, u)) continue;
-      const a = angleTo(b, u);
-      if (u.kind !== NEST) { u.kx += Math.cos(a) * (u.r > 0.7 ? 1 : 6); u.kz += Math.sin(a) * (u.r > 0.7 ? 1 : 6); }
-      this.hurt(u, w.dmg * (spin ? C.SPIN_DMG : 1), p.id, a);
-    }
-    p.cutting = false;
-    const burnt = this.shots.filter((s) => s.foe && within(s.x, s.z, 0.5));
+    const met = this.units.filter((u) => this.prey(u) && within(u.hx[i], u.hz[i], u.r) && sees(b, u));
+    for (const u of met) this.cut(u, w.dmg * (spin ? C.SPIN_DMG : 1), p, angleTo(b, u));
+    p.sweep = { t: C.CUT_TIME, within };
+    this.parry(p);
+  }
+
+  /** As long as the katana sweeps, no bolt gets past it. */
+  parry(p) {
+    const w = p.sweep;
+    this.burn(p.b, (s) => w.within(s.x, s.z, 0.5));
+    if ((w.t -= DT) <= 0) p.sweep = null;
+  }
+
+  /** Foes' bolts vanish. */
+  burn(at, where) {
+    const burnt = this.shots.filter((s) => s.foe && where(s));
     if (!burnt.length) return;
     this.shots = this.shots.filter((s) => !burnt.includes(s));
-    this.tell('burn', { x: r2(b.x), z: r2(b.z), at: burnt.map((s) => [r2(s.x), r2(s.z)]) });
+    this.tell('burn', { x: r2(at.x), z: r2(at.z), at: burnt.map((s) => [r2(s.x), r2(s.z)]) });
   }
+
+  /** The katana leaves the hand and comes back to it. */
+  hurl(p, rewind) {
+    p.sweep = null;
+    p.blade = { ...throwBlade(p.b.x, p.b.z, p.yaw), rewind, met: new Set() };
+    this.tell('throw', { id: p.id, a: r2(p.yaw) });
+  }
+
+  tickBlade(p) {
+    const k = p.blade, from = { x: k.x, z: k.z }, out = k.left > 0;
+    if (p.state !== 'up' || stepBlade(k, p.b, DT)) { p.blade = null; p.throw = C.THROW.pause; p.cool = 0.1; return; }
+    if (out && k.left <= 0.05) k.met.clear(); // everyone can be met once more on the way back
+    const i = (this.tick - 1 - k.rewind) & 15, a = out ? k.a : angleTo(from, k);
+    for (const u of [...this.units]) {
+      if (!this.prey(u) || k.met.has(u.id) || !onWay(from, k, u.hx[i], u.hz[i], u.r + C.THROW.r)) continue;
+      k.met.add(u.id);
+      this.cut(u, C.THROW.dmg, p, a, 3);
+    }
+    this.burn(k, (s) => onWay(from, k, s.x, s.z, C.THROW.r));
+  }
+
+  /** A dash goes through everybody, and cuts them. */
+  dashThrough(p, from, rewind) {
+    const i = (this.tick - 1 - rewind) & 15, a = Math.atan2(p.b.dz, p.b.dx);
+    for (const u of [...this.units]) {
+      if (!this.prey(u) || p.dashed.has(u.id) || !onWay(from, p.b, u.hx[i], u.hz[i], u.r + C.DASH_REACH)) continue;
+      p.dashed.add(u.id);
+      this.tell('gash', { x: r2(u.x), z: r2(u.z), id: p.id, a: r2(a) });
+      this.cut(u, C.DASH_DMG, p, a, 2);
+    }
+  }
+
+  // --- magic ---------------------------------------------------------------
+
+  /** Those in front of a warden whom magic can reach. */
+  before(p, { range, arc }, rewind) {
+    const b = p.b, i = (this.tick - 1 - rewind) & 15;
+    return this.units.filter((u) => {
+      if (!this.prey(u) || u.kind === NEST) return false;
+      const dx = u.hx[i] - b.x, dz = u.hz[i] - b.z, d = Math.hypot(dx, dz);
+      return d < range + u.r && (d < 1.6 || Math.abs(angleDiff(p.yaw, Math.atan2(dz, dx))) < arc) && sees(b, u);
+    });
+  }
+
+  /** Throws those in front of the warden away. */
+  push(p, rewind) {
+    const w = C.PUSH, b = p.b;
+    this.tell('push', { id: p.id, a: r2(p.yaw) });
+    for (const u of this.before(p, w, rewind)) {
+      const a = dist(b, u) < 0.3 ? p.yaw : angleTo(b, u);
+      if (heavy(u)) this.stagger(u, a, 9);
+      else this.fling(u, a, w.far * (1.1 - 0.5 * (dist(b, u) / w.range)), p);
+      this.hurt(u, w.dmg, p.id, a);
+    }
+    this.burn(b, (s) => Math.hypot(s.x - b.x, s.z - b.z) < w.range && Math.abs(angleDiff(p.yaw, angleTo(b, s))) < w.arc);
+  }
+
+  /** Brings those in front of the warden to their feet. */
+  pull(p, rewind) {
+    const w = C.PULL, b = p.b;
+    this.tell('pull', { id: p.id, a: r2(p.yaw) });
+    for (const u of this.before(p, w, rewind)) {
+      const a = angleTo(u, b);
+      if (heavy(u)) this.stagger(u, a, 9);
+      else this.fling(u, a, Math.max(0.1, dist(b, u) - w.near), p);
+    }
+  }
+
+  stagger(u, a, k) {
+    u.kx += Math.cos(a) * k;
+    u.kz += Math.sin(a) * k;
+    u.st = S_STUN;
+    u.t = 0.7;
+  }
+
+  /** u flies far metres in the direction a, falls, and has to get up before anything else. */
+  fling(u, a, far, p) {
+    if (u.st === S_ASLEEP) this.wake(u);
+    u.st = S_FLUNG;
+    u.t = 9;
+    u.kx = u.kz = 0;
+    u.fling = { dx: Math.cos(a), dz: Math.sin(a), left: far, by: p.id };
+  }
+
+  /** One tick of being flung, lying there or getting up. */
+  tickFloored(u) {
+    if (u.st === S_FLUNG) {
+      const f = u.fling, step = Math.min(f.left, C.FLING_SPEED * DT), x = u.x, z = u.z;
+      u.x += f.dx * step;
+      u.z += f.dz * step;
+      slide(u, u.r);
+      f.left -= step;
+      const wall = (u.x - x) * f.dx + (u.z - z) * f.dz < step * 0.5 && f.left > 0.3;
+      if (f.left > 1e-3 && !wall) return;
+      u.st = S_FALLEN;
+      u.t = C.FALLEN_TIME * (0.9 + this.roll() * 0.3);
+      this.tell('fall', { x: r2(u.x), z: r2(u.z), s: +wall });
+      if (wall) this.hurt(u, C.SLAM_DMG, f.by, Math.atan2(-f.dz, -f.dx));
+    } else if (u.t <= 0) {
+      if (u.st === S_FALLEN) { u.st = S_GETUP; u.t = C.GETUP_TIME; }
+      else { u.st = S_STAND; u.cool = Math.max(u.cool, 0.3); }
+    }
+  }
+
+  // --- shots, the bell and orders -------------------------------------------
 
   shoot({ x, z, a, speed, range, ...rest }) {
     const dx = Math.cos(a), dz = Math.sin(a);
-    this.shots.push({ x, z, dx, dz, speed, left: reach(x, z, dx, dz, range), rewind: 0, pierce: 0, blast: 0, hit: null, ...rest });
+    this.shots.push({ x, z, dx, dz, speed, left: reach(x, z, dx, dz, range), ...rest });
   }
 
   /** The bell on a warden's back: throws everyone off their feet. The loyal take heart from it. */
@@ -232,7 +352,8 @@ export class Game {
       if (d > R + u.r) continue;
       const a = angleTo(at, u), push = u.r > 0.7 ? 5 : 17;
       if (u.kind !== NEST) { u.kx += Math.cos(a) * push; u.kz += Math.sin(a) * push; }
-      if (u.st !== S_KNEEL) { u.st = S_STUN; u.t = u.r > 0.7 ? 1 : C.TOLL_STUN; }
+      if (floored(u)) u.t += u.st === S_FLUNG ? 0 : 1;
+      else if (u.st !== S_KNEEL) { u.st = S_STUN; u.t = u.r > 0.7 ? 1 : C.TOLL_STUN; }
       this.hurt(u, isCast(u.kind) ? 14 : 34, p.id, a);
     }
     this.shots = this.shots.filter((s) => !s.foe || Math.hypot(s.x - at.x, s.z - at.z) > R);
@@ -277,7 +398,11 @@ export class Game {
   tickPlayer(p) {
     p.cool = Math.max(0, p.cool - DT);
     p.comboT = Math.max(0, p.comboT - DT);
-    if (p.ammo[SABER] < C.GLOW_TO && !(p.firing && p.weapon === SABER) && (p.glow += DT) >= C.GLOW_EVERY) { p.glow = 0; p.ammo[SABER]++; }
+    p.push = Math.max(0, p.push - DT);
+    p.pull = Math.max(0, p.pull - DT);
+    p.throw = Math.max(0, p.throw - DT);
+    if (p.blade) this.tickBlade(p);
+    if (p.sweep) this.parry(p);
     if (p.state === 'up') {
       p.safeT += DT;
       if (p.safeT > C.MEND_AFTER && p.hp < C.MEND_TO) p.hp = Math.min(C.MEND_TO, p.hp + C.MEND_RATE * DT);
@@ -302,7 +427,6 @@ export class Game {
         const at = this.around(this.home, 0.5, 2.5);
         Object.assign(p.b, newBody(at.x, at.z));
         this.raise(p, C.HP);
-        this.resupply(p);
         this.say('carried');
       }
     }
@@ -342,16 +466,8 @@ export class Game {
     if (u.kind === CANTOR) for (const v of this.units.filter((q) => !isCast(q.kind) && dist(q, u) < 30)) this.hurt(v, 999, by, angleTo(u, v));
     if (isCast(u.kind) && !this.turned) return;
     const r = this.roll(), turned = this.turned ? 1.25 : 1;
-    if (u.kind === NEST || u.kind === CANTOR) { this.drop(u.x, u.z + 1.2, FLASK); C.WEAPONS.forEach((w, i) => this.drop(u.x + (i - 1.5) * 1.1, u.z, i + 1)); }
+    if (u.kind === NEST || u.kind === CANTOR) { this.drop(u.x - 0.7, u.z + 1, FLASK); this.drop(u.x + 0.7, u.z + 1, FLASK); }
     else if (r < C.FLASK_CHANCE * turned) this.drop(u.x, u.z, FLASK);
-    else if (r < (C.FLASK_CHANCE + C.AMMO_CHANCE) * turned) this.drop(u.x, u.z, this.wanted(p) + 1);
-  }
-
-  /** The weapon to leave ammo for: whichever a warden is short of, more often than not. */
-  wanted(p = this.standing()[0]) {
-    const need = C.WEAPONS.map((w, i) => C.AMMO_MIX[i] * (p ? 1.05 - p.ammo[i] / w.max : 1) ** 2);
-    let k = this.roll() * need.reduce((a, b) => a + b);
-    return Math.max(0, need.findIndex((n) => (k -= n) <= 0));
   }
 
   kneel(u, by) {
@@ -362,7 +478,7 @@ export class Game {
     this.say('umberFalls');
     this.tell('kneel', { x: r2(u.x), z: r2(u.z) });
     // while he is himself, the others hear him
-    for (const v of this.units) if (v !== u && dist(u, v) < 26) { v.st = S_STUN; v.t = 6; }
+    for (const v of this.units) if (v !== u && dist(u, v) < 26) { v.st = S_STUN; v.t = 6; v.fling = null; }
   }
 
   wake(u) {
@@ -444,7 +560,8 @@ export class Game {
       const near = this.pickWarden(u);
       if (near && u.st !== S_KNEEL && this.stageT > 2.4) u.yaw += angleDiff(u.yaw, angleTo(u, near)) * 0.12;
       if (u.st !== S_KNEEL) u.st = S_STAND;
-    } else if (u.st === S_RISE || u.st === S_STUN) {
+    } else if (floored(u)) this.tickFloored(u);
+    else if (u.st === S_RISE || u.st === S_STUN) {
       if (u.t <= 0) u.st = S_STAND;
     } else if (u.st === S_ASLEEP) {
       if ((this.tick + u.id) % 9 === 0 && this.pick(u, 12)) this.wake(u);
@@ -462,7 +579,7 @@ export class Game {
       u.z += go[1] * pace * slow * DT;
       if (!u.target || slow === 1) u.yaw += angleDiff(u.yaw, Math.atan2(go[1], go[0])) * 0.22;
     }
-    if (u.target && (slow < 1 || !go)) u.yaw += angleDiff(u.yaw, angleTo(u, u.target)) * 0.3;
+    if (u.target && !floored(u) && (slow < 1 || !go)) u.yaw += angleDiff(u.yaw, angleTo(u, u.target)) * 0.3;
     u.x += u.kx * DT;
     u.z += u.kz * DT;
     if (u.kind !== NEST) slide(u, Math.min(u.r, 0.95));
@@ -634,7 +751,7 @@ export class Game {
     if (u.clear && d < k.reach && u.cool <= 0 && turn) { this.windup(u, k); this.aiming.set(o, (this.aiming.get(o) || 0) + 1); return null; }
     if (!u.clear || d > k.reach * 0.75) return this.walk(u, o, this.toWardens);
     const ax = (o.x - u.x) / d, az = (o.z - u.z) / d;
-    if (d < 5) return [-ax, -az];
+    if (d < 3.2) return [-ax * 0.8, -az * 0.8]; // slow enough to be caught
     return u.strafe ? [-az * u.strafe * 0.6, ax * u.strafe * 0.6] : null;
   }
 
@@ -687,7 +804,9 @@ export class Game {
     for (let i = 0; i < all.length; i++) {
       const u = all[i];
       for (let j = i + 1; j < all.length; j++) {
-        const v = all[j], dx = v.x - u.x, dz = v.z - u.z, min = u.r + v.r, d2 = dx * dx + dz * dz;
+        const v = all[j];
+        if (u.st === S_FLUNG || v.st === S_FLUNG) continue;
+        const dx = v.x - u.x, dz = v.z - u.z, min = u.r + v.r, d2 = dx * dx + dz * dz;
         if (d2 >= min * min || d2 < 1e-6) continue;
         const d = Math.sqrt(d2), push = (min - d) * 0.35, share = u.kind === NEST ? 0 : v.kind === NEST ? 1 : v.r / min;
         u.x -= (dx / d) * push * share * 2;
@@ -696,6 +815,7 @@ export class Game {
         v.z += (dz / d) * push * (1 - share) * 2;
       }
       for (const p of wardens) {
+        if (p.b.dash > 0 || u.st === S_FLUNG) continue;
         const dx = u.x - p.b.x, dz = u.z - p.b.z, min = u.r + C.RADIUS, d = Math.hypot(dx, dz);
         if (d < min && d > 1e-3 && u.kind !== NEST) { u.x += (dx / d) * (min - d) * 0.6; u.z += (dz / d) * (min - d) * 0.6; }
       }
@@ -708,13 +828,12 @@ export class Game {
     const keep = [];
     for (const s of this.shots) {
       const step = Math.min(s.left, s.speed * DT);
-      const gone = s.foe || !this.turned || s.by ? this.travel(s, step) : true;
+      const gone = s.foe || !this.turned ? this.travel(s, step) : true;
       if (gone) continue;
       s.x += s.dx * step;
       s.z += s.dz * step;
       s.left -= step;
       if (s.left > 1e-3) keep.push(s);
-      else if (s.blast) this.blast(s.x, s.z, s.blast, s.dmg, s.by, false);
     }
     this.shots = keep;
   }
@@ -734,27 +853,11 @@ export class Game {
       if (!this.turned) for (const u of this.units) if (isCast(u.kind) && meet(u.x, u.z, u.r) >= 0) { this.hurt(u, s.dmg, null, 0); return true; }
       return false;
     }
-    // where the units were when the shooter pulled the trigger, as seen from there
-    const i = (this.tick - 1 - s.rewind) & 15, hits = [];
     for (const u of this.units) {
-      if (isCast(u.kind) && !this.turned) continue;
-      if (s.hit?.has(u.id)) continue;
-      const at = meet(u.hx[i], u.hz[i], u.r + (s.by ? 0.16 : 0.05));
-      if (at >= 0) hits.push([at, u]);
-    }
-    hits.sort((a, b) => a[0] - b[0]);
-    for (const [at, u] of hits) {
-      if (s.blast) { this.blast(s.x + s.dx * at, s.z + s.dz * at, s.blast, s.dmg, s.by, false); return true; }
-      const a = Math.atan2(s.dz, s.dx);
-      if (u.kind === BULWARK && this.turned && u.st !== S_STUN && Math.abs(angleDiff(u.yaw, a + Math.PI)) < 1) {
-        this.tell('clink', { x: r2(u.x - s.dx * 0.6), z: r2(u.z - s.dz * 0.6), id: u.id });
-        this.hurt(u, s.dmg * 0.12, s.by, a);
-        return true;
-      }
+      if (isCast(u.kind) || meet(u.x, u.z, u.r + 0.05) < 0) continue;
       if (u.kind !== NEST && u.r < 0.7) { u.kx += s.dx * 1.6; u.kz += s.dz * 1.6; }
-      this.hurt(u, s.dmg, s.by, a);
-      if (s.pierce-- <= 0) return true;
-      (s.hit ??= new Set()).add(u.id);
+      this.hurt(u, s.dmg, null, Math.atan2(s.dz, s.dx));
+      return true;
     }
     return false;
   }
@@ -770,13 +873,11 @@ export class Game {
       for (const p of this.standing()) {
         if (dist(p.b, d) > (d.what >= CACHE ? 1.9 : 1.2)) continue;
         if (d.what === FLASK && p.hp >= C.HP) continue;
-        if (d.what > FLASK && d.what <= LIGHT && p.ammo[d.what - 1] >= C.WEAPONS[d.what - 1].max) continue;
         d.open = true;
         if (d.what === FLASK) p.hp = Math.min(C.HP, p.hp + 35);
-        else if (d.what <= LIGHT) this.stock(p, d.what - 1, 1);
         else {
           if (d.what === RELIC) p.seals += C.RELIQUARY;
-          for (const q of this.standing()) if (dist(q.b, d) < 14) { [2, 2, 1, 2].forEach((n, i) => this.stock(q, i, n)); q.hp = Math.min(C.HP, q.hp + 40); }
+          for (const q of this.standing()) if (dist(q.b, d) < 14) q.hp = Math.min(C.HP, q.hp + 40);
         }
         this.tell('get', { id: p.id, what: d.what, x: r2(d.x), z: r2(d.z) });
         break;
@@ -784,10 +885,6 @@ export class Game {
     }
     this.drops = this.drops.filter((d) => !d.open || d.what >= CACHE);
   }
-
-  stock(p, i, n) { const w = C.WEAPONS[i]; p.ammo[i] = Math.min(w.max, p.ammo[i] + w.box * n); }
-  /** At least what a run begins with. */
-  resupply(p) { C.WEAPONS.forEach((w, i) => { p.ammo[i] = Math.max(p.ammo[i], w.ammo); }); }
 
   // --- the story -----------------------------------------------------------
 
@@ -887,7 +984,6 @@ export class Game {
     b.done = 1;
     b.busy = false;
     this.home = this.beside(b.i);
-    for (const p of this.players.values()) this.resupply(p);
     this.tell('bell', { i: b.i, x: b.x, z: b.z });
     for (const u of this.units.filter((v) => !isCast(v.kind) && v.kind !== NEST && dist(v, b) < 28)) this.hurt(u, 999, null, angleTo(b, u));
     this.garrison(b);
@@ -912,13 +1008,12 @@ export class Game {
     const captain = this.units.find((u) => u.kind === UMBER);
     if (captain) { this.units.splice(this.units.indexOf(captain), 1); this.tell('gone', { id: captain.id, x: r2(captain.x), z: r2(captain.z) }); }
     for (const d of this.drops) if (d.what === CACHE) { d.what = RELIC; d.open = false; }
-    [C.ROUNDS, C.SHELLS, C.POWDER, LIGHT, C.ROUNDS].forEach((what, i) => this.drop(SHIP.x + (i - 2) * 1.4, SHIP.z + (i % 2 ? 3.5 : 1.5), what)); // for the last stand on deck
+    for (const [x, z] of [[-2.4, 2.5], [2.4, 2.5]]) this.drop(SHIP.x + x, SHIP.z + z, FLASK); // for the last stand on deck
     const all = [...this.players.values()];
     for (const p of all) {
       if (p.state === 'down') this.raise(p, C.HP);
       p.order = null;
       p.hp = C.HP;
-      this.resupply(p);
       p.last = all.length === 1 ? 1 : 0;
       this.toll(p); // your own bell answers, and gives you a moment
       p.toll = 70;

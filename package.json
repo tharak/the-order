@@ -2,7 +2,7 @@
   "name": "the-order",
   "version": "0.1.0",
   "private": true,
-  "description": "A co-op twin-stick shooter: conquer a valley with your army, then outrun it.",
+  "description": "A co-op action game with a katana and magic: conquer a valley with your army, then outrun it.",
   "type": "module",
   "scripts": {
     "start": "node server/index.js",

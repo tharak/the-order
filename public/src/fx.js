@@ -59,6 +59,8 @@ export class Effects {
     this.pots = [];
     this.marks = [];
     this.arcs = [];
+    this.streaks = [];
+    this.spare = {};
     this.shake = 0;
     this.smoke = new Dots(scene, 420, false);
     this.sparks = new Dots(scene, MAX_SPARKS, true);
@@ -78,6 +80,7 @@ export class Effects {
     this.shardMesh.castShadow = true;
     this.stainMesh = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.splat(), transparent: true, depthWrite: false, opacity: 0.62, polygonOffset: true, polygonOffsetFactor: -2 }), MAX_STAINS, 1);
     this.ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    this.streakGeo = new THREE.PlaneGeometry(1, 1.7).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
     this.scene = scene;
     this.potGeo = join([ball(0.2, 0x9a5236, 0, 0, 0), tube(0.07, 0.09, 0.12, 0x3a2a20, 0, 0.2, 0)]);
     this.potMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -135,10 +138,10 @@ export class Effects {
   }
 
   /** A bolt to look at. foe: whose; ahead: seconds it has to catch up; hits: called with (x, z, dx, dz, step), returns how far until it meets someone, or -1. */
-  bolt({ x, z, a, speed, range, foe, look, ahead = 0, end = null }) {
+  bolt({ x, z, a, speed, range, foe, look, ahead = 0 }) {
     if (this.bolts.length >= MAX_BOLTS) this.bolts.shift();
     const dx = Math.cos(a), dz = Math.sin(a);
-    this.bolts.push({ x, z, dx, dz, a, speed, left: reach(x, z, dx, dz, range), wall: reach(x, z, dx, dz, range) < range - 0.01, gone: 0, foe, look, ahead, end });
+    this.bolts.push({ x, z, dx, dz, a, speed, left: reach(x, z, dx, dz, range), wall: reach(x, z, dx, dz, range) < range - 0.01, gone: 0, foe, look, ahead });
   }
 
   /** Takes a foe's bolt that was cut out of the air off the picture. */
@@ -165,14 +168,27 @@ export class Effects {
     m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
   }
 
+  /** A flat piece of light with a shader of its own. They are used again and again, as building a shader takes longer than a frame. */
+  sheet(kind, geo, values, look) {
+    let m = this.spare[kind]?.pop();
+    if (!m) {
+      m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...look, uniforms: Object.fromEntries(Object.keys(values).map((k) => [k, { value: null }])) }));
+      m.userData.kind = kind;
+    }
+    for (const [k, v] of Object.entries(values)) m.material.uniforms[k].value = v;
+    return m;
+  }
+
+  /** Off the picture, and ready for the next time. */
+  putAway(m) { this.scene.remove(m); if (m.userData.kind) (this.spare[m.userData.kind] ??= []).push(m); }
+
   /** An expanding wave on the ground. */
   ring(x, z, r, color, t = 0.55, width = 0.16) {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { k: { value: 0 }, w: { value: width }, color: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+    const m = this.sheet('ring', this.ringGeo, { k: 0, w: width, color: new THREE.Color(color) }, {
+      transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
       vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float k, w; uniform vec3 color; varying vec2 u; void main(){ float d = length(u), e = 1. - pow(1. - k, 2.5); float a = smoothstep(e - w * 2.5, e, d) * smoothstep(e + .02, e, d) * (1. - k); a += smoothstep(e, 0., d) * .16 * (1. - k); gl_FragColor = vec4(color * a * 1.6, a); }',
     });
-    const m = new THREE.Mesh(this.ringGeo, mat);
     m.position.set(x, 0.12, z);
     m.scale.setScalar(r);
     m.renderOrder = 3;
@@ -180,10 +196,10 @@ export class Effects {
     this.rings.push({ m, t: 0, all: t });
   }
 
-  /** The light a saber leaves behind: a crescent, sharp outside. who: { x, z } to stay with; way: 1 or -1, the direction of the swing. */
+  /** The light a katana leaves behind: a crescent, sharp outside. who: { x, z } to stay with; way: 1 or -1, the direction of the swing. */
   slash(who, a, r, arc, way, spin, color) {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { k: { value: 0 }, a: { value: a }, arc: { value: spin ? 3.14 : arc + 0.2 }, way: { value: way }, color: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false,
+    const m = this.sheet('slash', this.ringGeo, { k: 0, a: a, arc: spin ? 3.14 : arc + 0.2, way: way, color: new THREE.Color(color) }, {
+      transparent: true, depthWrite: false,
       vertexShader: 'varying vec2 u; void main(){ u = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `uniform float k, a, arc, way; uniform vec3 color; varying vec2 u;
         void main(){
@@ -196,7 +212,6 @@ export class Effects {
           #include <colorspace_fragment>
         }`,
     });
-    const m = new THREE.Mesh(this.ringGeo, mat);
     m.position.set(who.x, 1.05, who.z);
     m.scale.setScalar(r * 1.12);
     m.renderOrder = 6;
@@ -204,14 +219,49 @@ export class Effects {
     this.arcs.push({ m, who, t: 0, all: spin ? 0.36 : 0.27 });
   }
 
+  /** Magic rolling over the ground in front of somebody: outwards, or back to them. */
+  wave(x, z, a, r, arc, color, inwards) {
+    const m = this.sheet('wave', this.ringGeo, { k: 0, a: a, arc: arc, back: inwards ? 1 : 0, color: new THREE.Color(color) }, {
+      transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec2 u; void main(){ u = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform float k, a, arc, back; uniform vec3 color; varying vec2 u;
+        void main(){
+          float d = length(u), off = mod(atan(u.y, u.x) - a + 3.14159, 6.28318) - 3.14159;
+          float side = smoothstep(arc, arc * .72, abs(off)) * smoothstep(1., .9, d), e = 1. - pow(1. - k, 2.2);
+          float front = mix(e * 1.05, 1.05 - e * 1.02, back), behind = mix(front - d, d - front, back); // how far the front has passed this place
+          float wave = step(0., behind) * (exp(-behind * 16.) + .55 * exp(-abs(behind - .13) * 34.) + .3 * exp(-abs(behind - .25) * 34.));
+          float streak = back * pow(abs(sin(off * 23.)), 14.) * smoothstep(0., .1, behind) * smoothstep(.55, .1, behind) * .5;
+          float v = side * (wave + streak + .1 * (1. - k)) * (1. - k * k) * smoothstep(.02, .12, d);
+          gl_FragColor = vec4(mix(color, vec3(1.), min(1., wave * .35)) * v * 1.5, v);
+        }`,
+    });
+    m.position.set(x, 0.35, z);
+    m.scale.setScalar(r);
+    m.renderOrder = 6;
+    this.scene.add(m);
+    this.rings.push({ m, t: 0, all: inwards ? 0.5 : 0.42 });
+  }
+
+  /** The light a dash leaves behind. who: { x, z } to follow for as long as it lasts. */
+  streak(who, color, long) {
+    const m = this.sheet('streak', this.streakGeo, { k: 0, color: new THREE.Color(color) }, {
+      transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'uniform float k; uniform vec3 color; varying vec2 u; void main(){ float w = abs(u.y - .5) * 2., tail = pow(u.x, .8), core = smoothstep(.3 * tail + .02, 0., w), a = (smoothstep(1., 0., w / max(.05, tail)) * .75 + core) * tail * (1. - k); gl_FragColor = vec4(mix(color, vec3(1.), core * .7) * a, a); }',
+    });
+    m.renderOrder = 6;
+    m.visible = false;
+    this.scene.add(m);
+    this.streaks.push({ m, who, x: who.x, z: who.z, t: 0, long, all: long + 0.28 });
+  }
+
   /** A warning on the ground that fills up until something lands there. */
   mark(x, z, r, t, color) {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { k: { value: 0 }, color: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false,
+    const m = this.sheet('mark', this.ringGeo, { k: 0, color: new THREE.Color(color) }, {
+      transparent: true, depthWrite: false,
       vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float k; uniform vec3 color; varying vec2 u; void main(){ float d = length(u); if (d > 1.) discard; float a = smoothstep(.9, .96, d) * .9 + step(d, k) * .34 + .1; gl_FragColor = vec4(color, a); \n#include <colorspace_fragment>\n }',
     });
-    const m = new THREE.Mesh(this.ringGeo, mat);
     m.position.set(x, 0.07, z);
     m.scale.setScalar(r);
     m.renderOrder = 2;
@@ -249,7 +299,7 @@ export class Effects {
     this.stainMesh.count = 0;
     this.smoke.list = [];
     this.sparks.list = [];
-    for (const list of [this.rings, this.marks, this.pots, this.arcs]) { for (const o of list) this.scene.remove(o.m); list.length = 0; }
+    for (const list of [this.rings, this.marks, this.pots, this.arcs, this.streaks]) { for (const o of list) this.putAway(o.m); list.length = 0; }
   }
 
   /** meets(x, z, dx, dz, step, foe) tells how far along the step a bolt runs into someone, or -1. */
@@ -280,8 +330,7 @@ export class Effects {
       draw(b.x, b.z, b.a, len, b.look.w, b.look.color);
       draw(b.x, b.z, b.a, len * 0.8, b.look.w * 0.45, 0xffffff);
       if (!end) return true;
-      if (b.end) b.end(b.x, b.z);
-      else if (met >= 0 || b.wall) this.spark(b.x, 1.1, b.z, met >= 0 ? 4 : 5, met >= 0 ? b.look.color : 0xffc890, { speed: 5, t: 0.22, s: 0.13, dir: b.a + Math.PI });
+      if (met >= 0 || b.wall) this.spark(b.x, 1.1, b.z, met >= 0 ? 4 : 5, met >= 0 ? b.look.color : 0xffc890, { speed: 5, t: 0.22, s: 0.13, dir: b.a + Math.PI });
       return false;
     });
     this.boltMesh.count = n;
@@ -299,9 +348,18 @@ export class Effects {
     this.shardMesh.count = this.shards.length;
     this.shardMesh.instanceMatrix.needsUpdate = this.shardMesh.instanceColor.needsUpdate = true;
 
-    const ripe = (list, each) => { for (let i = list.length - 1; i >= 0; i--) { const o = list[i]; o.t += dt; if (o.t >= o.all) { this.scene.remove(o.m); o.m.material.dispose?.call(list === this.pots ? { dispatchEvent() {} } : o.m.material); list.splice(i, 1); } else each(o, o.t / o.all); } };
+    const ripe = (list, each) => { for (let i = list.length - 1; i >= 0; i--) { const o = list[i]; o.t += dt; if (o.t >= o.all) { this.putAway(o.m); list.splice(i, 1); } else each(o, o.t / o.all); } };
     ripe(this.rings, (o, k) => { o.m.material.uniforms.k.value = k; });
     ripe(this.arcs, (o, k) => { o.m.material.uniforms.k.value = k; o.m.position.set(o.who.x, 1.05, o.who.z); });
+    ripe(this.streaks, (o) => {
+      if (o.t < o.long) { o.tx = o.who.x; o.tz = o.who.z; }
+      const dx = o.tx - o.x, dz = o.tz - o.z;
+      o.m.visible = Math.hypot(dx, dz) > 0.3;
+      o.m.position.set(o.x, 1, o.z);
+      o.m.rotation.y = -Math.atan2(dz, dx);
+      o.m.scale.x = Math.hypot(dx, dz) + 0.5;
+      o.m.material.uniforms.k.value = Math.max(0, (o.t - o.long) / (o.all - o.long));
+    });
     ripe(this.marks, (o, k) => { o.m.material.uniforms.k.value = k; });
     ripe(this.pots, (o, k) => {
       o.m.position.set(o.from.x + (o.to.x - o.from.x) * k, 1.6 * (1 - k) + Math.sin(k * Math.PI) * 4.2, o.from.z + (o.to.z - o.from.z) * k);

@@ -49,14 +49,18 @@ export class Hud {
     $('wait').querySelector('button').hidden = !text;
   }
 
-  /** held: the weapon in hand, which the host may not know of yet. */
-  frame(dt, { snap, you, me, pause, held }) {
+  /** wait: seconds until push, pull and throw are there again; away: the katana is in the air. */
+  frame(dt, { snap, you, me, pause, wait, away }) {
     const mine = snap.wardens.find((w) => w[0] === you), turned = snap.turned;
     document.body.classList.toggle('turned', turned);
     fill($('health').firstElementChild, me.hp / C.HP);
     put($('health').lastElementChild, me.state === 'down' ? 'Down' : me.state === 'lost' ? 'Lost' : String(me.hp));
     $('health').classList.toggle('low', me.hp < 35);
-    C.WEAPONS.forEach((w, i) => this.arm(this.acts[`w${i}`], w, me.ammo[i], i === held));
+    this.act('cut', 1, false);
+    this.acts.cut.classList.toggle('wait', away);
+    this.act('throw', away ? 0 : 1 - wait.throw / C.THROW.pause, !away && wait.throw <= 0);
+    this.acts.throw.classList.toggle('wait', away || wait.throw > 0);
+    for (const k of ['push', 'pull']) { this.act(k, 1 - wait[k] / C[k.toUpperCase()].pause, wait[k] <= 0); this.acts[k].classList.toggle('wait', wait[k] > 0); }
     this.act('toll', me.toll / 100, me.toll >= 100);
     this.act('dash', 1 - pause / C.DASH_PAUSE, false);
     this.act('order', 1, false);
@@ -85,19 +89,6 @@ export class Hud {
   }
 
   act(name, k, ready) { const b = this.acts[name]; b.style.setProperty('--full', Math.max(0, Math.min(1, k)).toFixed(2)); b.classList.toggle('ready', ready); }
-
-  /** One weapon: how much is left of its ammo, and whether it is in hand. */
-  arm(b, w, n, held) {
-    b.classList.toggle('on', held);
-    if (b.count === n) return;
-    if (n > b.count && !this.calm) b.animate([{ transform: 'scale(1.16)' }, { transform: 'none' }], 260); // picked some up
-    b.count = n;
-    put(b.querySelector('b'), String(n));
-    b.style.setProperty('--full', (n / w.max).toFixed(3));
-    b.classList.toggle('low', n <= w.max * 0.12);
-    b.classList.toggle('dead', n === 0);
-    b.setAttribute('aria-label', `${w.name}, ${n} left`);
-  }
 
   friends(list) {
     const ul = $('friends');
@@ -174,8 +165,9 @@ export class Hud {
       if (px > w - $('map').offsetWidth - 70) py = Math.max(py, $('map').offsetHeight + 100); // clear of the map
       if (px < 330 && w > 820) py = Math.max(py, 250); // and of the tasks
       if (this.touch) { // and of the thumbs
-        if (h > w) py = Math.min(py, h - 325);
-        else if (px > w - 320 || px < 160) py = Math.min(py, h - 180);
+        const high = h > 480;
+        if (px > w - 340 && (h < w || px > w / 2)) py = Math.min(py, h - (high ? 395 : 225));
+        else if (h > w || px < 160) py = Math.min(py, h - (high ? 325 : 180));
       }
       for (const q of taken) if (Math.abs(q.x - px) < 130 && Math.abs(q.y - py) < 34) py = q.y - 34; // two the same way: one above the other
       taken.push({ x: px, y: py });

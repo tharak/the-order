@@ -1,6 +1,7 @@
 # The Order
 
-A top-down twin-stick shooter for the browser, for one to four players. You are a warden: the bell on
+A top-down action game for the browser, for one to four players. You are a warden with a katana made of light
+and the magic to push, pull and throw. The bell on
 your back commands the Cast, an army of fired clay. Take a drowned valley back from the Hush with them,
 bell by bell. Then a ninth bell rings that nobody in the valley rang, and the army turns on you. Your ship is
 at the far end of the map, behind every post you garrisoned on the way.
@@ -13,7 +14,7 @@ at the far end of the map, behind every post you garrisoned on the way.
    take up posts on the roads.
 2. **The ninth bell.** A few seconds of quiet. Then all of them turn.
 3. **The escape.** Every soldier you shatter pays seals, but they only count if you get out. A squad of
-   hunters arrives every 20 seconds, each bigger than the last. The caches you opened hold 10 seals each now.
+   hunters arrives every 13 seconds, each bigger than the last. The caches you opened hold 10 seals each now.
    At the ship, stay on deck until it has cast off. Whoever is not aboard is left behind.
 
 Friends can lift each other up. Alone, your bell saves you once.
@@ -23,17 +24,24 @@ Friends can lift each other up. Alone, your bell saves you once.
 | | Keyboard and mouse | Touch | Gamepad |
 |---|---|---|---|
 | Walk | WASD | left thumb | left stick |
-| Aim and fire | mouse, left button | right thumb, pushed out to fire | right stick |
-| Dash, through bolts too | Space | Dash | A |
-| Ring your bell: throws everyone back | F or right button | Bell | X |
-| Send the army where you aim, call it back | Q | Send | Y |
-| Weapon | 1 2 3 for guns, 4 or V for the saber; wheel or R for the next | its icon | B |
+| Aim and cut | mouse, left button | right thumb, pushed out to cut | right stick, RT |
+| Pull enemies to you | Q | hand with arrows towards it | LT |
+| Push enemies away | E | hand with arrows away from it | LB |
+| Throw the katana | R or right button | katana with arrows around it | RB |
+| Dash through enemies and bolts | Space | runner | A |
+| Ring your bell: throws everyone back | F | bell | X |
+| Send the army where you aim, call it back | C or middle button | flag | Y |
 
-Every weapon needs ammo; the number on its icon is what is left. The dead leave boxes, mostly for what you are
-short of, and every bell you ring and every cache fills you up. The saber is a katana made of light, in a colour you
-pick in the menu or while paused. It cuts everyone in front of you, every third swing in a row goes all the way
-round, it goes through shields and burns bolts out of the air, and kills with it fill your bell twice as fast. Its
-light comes back by itself up to a few swings, so you are never left with nothing.
+A button on a touch screen goes for the closest enemy unless your right thumb is aiming.
+
+You fight with a katana made of light, in a colour you pick in the menu or while paused. It never runs out. It
+cuts everyone in front of you, every third swing in a row goes all the way round, and it cuts bolts out of the air.
+Thrown, it spins forward, turns and comes back to your hand, and hits everyone it meets both ways; until you have
+caught it you cannot cut. A shield stops it from the front.
+
+Whoever you push or pull drops to the ground, and has to stand up again before attacking. Meanwhile a shield is
+of no use to them. Pushed into a wall, they are hurt. The biggest ones only stagger. A dash cuts everyone you go
+through. Push, pull, throw and dash need a moment before you can do them again; their buttons fill up meanwhile.
 
 ## Play with friends
 

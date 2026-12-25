@@ -7,7 +7,7 @@
   --salt: #a9d2c2;
   --blood: #e2432f;
   --brass: #d8a548;
-  --tint: #35c8ff; /* of the saber, set by main.js */
+  --tint: #35c8ff; /* of the katana, set by main.js */
   --display: "Grenze Gotisch", "Old English Text MT", Georgia, serif;
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -73,7 +73,7 @@ svg { fill: currentColor; display: block; }
 .lit { fill: #ffdf9a; }
 .light { fill: #fff; stroke: var(--tint); stroke-width: 1.6; stroke-linejoin: round; }
 
-/* the colour of the saber */
+/* the colour of the katana */
 #blade { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 #blade legend { font-weight: 700; padding: 0 0 6px; }
 #katana { width: 100%; height: auto; color: #6b5a44; overflow: visible; }
@@ -134,25 +134,23 @@ svg { fill: currentColor; display: block; }
 .turned #say b { color: #ff8a70; }
 #wait { left: 50%; top: 84px; transform: translateX(-50%); background: #132723ee; border-radius: 6px; padding: 12px 18px; text-align: center; display: grid; gap: 4px; pointer-events: auto; text-shadow: none; width: max-content; max-width: 90vw; }
 #wait b { font-weight: 800; }
-#bar { left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 20px; }
-#arms, #acts { display: flex; gap: 6px; }
+#bar { left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 6px; }
+#arms, #acts { display: contents; }
 #bar button { position: relative; width: 66px; height: 66px; padding: 0; background: #0b1816c4; overflow: hidden; display: grid; place-items: center; }
 #bar i { position: absolute; inset: 0; background: #d8a5484d; transform-origin: bottom; transform: scaleY(var(--full, 1)); }
-#bar svg { position: relative; }
-#bar kbd { position: absolute; left: 5px; top: 2px; font: 500 13px/1.2 "Alegreya Sans", sans-serif; opacity: .8; }
-#acts svg { width: 34px; height: 34px; }
-#acts kbd { left: 0; right: 0; top: auto; bottom: 1px; text-align: center; }
-body:not(.touch) #acts svg { margin-bottom: 11px; }
-#acts .ready { box-shadow: inset 0 0 0 2px var(--brass); color: #ffe3a6; }
-#arms svg { width: 48px; height: 30px; margin: 0 0 16px; }
-#arms b { position: absolute; left: 0; right: 0; bottom: 1px; font-weight: 800; font-size: 19px; line-height: 1.15; font-variant-numeric: tabular-nums; }
-#arms i { background: #efe6d224; }
-#arms .on { background: #3b2a12e6; box-shadow: inset 0 0 0 2px var(--brass); }
-#arms .on i { background: #d8a54866; }
-#arms .low b { color: #ff9c7e; }
+#bar svg { position: relative; width: 34px; height: 34px; }
+#bar kbd { position: absolute; left: 0; right: 0; bottom: 1px; font: 500 14px/1.2 "Alegreya Sans", sans-serif; opacity: .85; }
+body:not(.touch) #bar svg { margin-bottom: 11px; }
+#bar [data-do=cut] { width: 88px; }
+#bar [data-do=cut] svg { width: 62px; height: 39px; }
+#bar .ready { box-shadow: inset 0 0 0 2px var(--brass); color: #ffe3a6; }
+#bar .wait svg { opacity: .5; }
 #bar .dead { box-shadow: none; }
 #bar .dead svg { opacity: .35; }
-#arms .light { filter: drop-shadow(0 0 2px var(--tint)); }
+#bar .light { filter: drop-shadow(0 0 2px var(--tint)); }
+/* on a keyboard, the katana and what it does come first */
+[data-do=cut] { order: 1; } [data-do=throw] { order: 2; } [data-do=pull] { order: 3; } [data-do=push] { order: 4; } [data-do=dash] { order: 5; } [data-do=toll] { order: 6; } [data-do=order] { order: 7; }
+
 .stick { display: none; width: 112px; height: 112px; margin: -56px; border-radius: 50%; border: 2px solid #efe6d255; opacity: .45; }
 .stick.on { opacity: 1; background: #0b181640; }
 .stick div { position: absolute; inset: 30px; border-radius: 50%; background: #efe6d2a0; }
@@ -162,12 +160,11 @@ body:not(.touch) #acts svg { margin-bottom: 11px; }
 .touch #stickR { right: 86px; bottom: 34px; margin-bottom: 0; }
 .touch .stick.on { margin: -56px; }
 .touch #bar { inset: 0; transform: none; display: block; }
-.touch #arms, .touch #acts { position: absolute; display: grid; gap: 8px; bottom: 164px; }
-.touch #arms { left: 14px; grid-template-columns: 66px 66px; }
-.touch #acts { right: 14px; grid-template-columns: 66px 66px; }
-.touch #bar button { pointer-events: auto; touch-action: none; border-radius: 12px; }
-.touch #bar #acts button { border-radius: 33px; }
-.touch #acts [data-do=dash] { grid-column: span 2; width: 100%; }
+.touch #arms, .touch #acts { position: absolute; display: grid; gap: 8px; bottom: 164px; grid-template-columns: 66px 66px; }
+.touch #arms { left: 14px; grid-template-columns: 66px; }
+.touch #acts { right: 14px; }
+.touch #bar button { order: 0; pointer-events: auto; touch-action: none; border-radius: 33px; }
+.touch #bar [data-do=cut] { grid-column: span 2; width: 100%; border-radius: 33px; }
 .touch #bar kbd { display: none; }
 .touch #vitals { left: 14px; top: 12px; bottom: auto; width: min(210px, 44vw); }
 .touch #friends { position: static; margin: 8px 0 0; width: auto; }
@@ -198,7 +195,7 @@ td:first-child { overflow: hidden; text-overflow: ellipsis; }
   .panel { padding: 16px; }
 }
 @media (max-width: 1020px) {
-  body:not(.touch) #bar { left: auto; right: 18px; transform: none; gap: 12px; }
+  body:not(.touch) #bar { left: auto; right: 18px; transform: none; }
 }
 @media (max-width: 780px) {
   body:not(.touch) #vitals { bottom: 98px; }
@@ -206,7 +203,7 @@ td:first-child { overflow: hidden; text-overflow: ellipsis; }
 }
 @media (orientation: portrait) {
   .touch #boss { top: 172px; width: 62vw; }
-  .touch #say { bottom: 322px; }
+  .touch #say { bottom: 396px; }
   .touch #big { top: 30%; }
 }
 @media (max-height: 480px) {
@@ -214,11 +211,10 @@ td:first-child { overflow: hidden; text-overflow: ellipsis; }
   #menu h1 { font-size: 88px; }
   .lead { font-size: 16px; margin-top: 14px; }
   .touch #say { bottom: 84px; width: 46vw; font-size: 16px; }
-  .touch #arms { left: 50%; transform: translateX(-50%); bottom: 12px; grid-template-columns: repeat(4, 60px); gap: 6px; }
-  .touch #arms button { width: 60px; }
-  .touch #acts { bottom: 154px; grid-template-columns: repeat(3, 60px); }
-  .touch #acts button { width: 60px; height: 60px; }
-  .touch #acts [data-do=dash] { grid-column: auto; }
+  .touch #arms { left: 50%; transform: translateX(-50%); bottom: 12px; grid-template-columns: 58px 58px; gap: 6px; }
+  .touch #acts { bottom: 150px; grid-template-columns: 74px repeat(4, 58px); gap: 6px; }
+  .touch #bar button { width: 58px; height: 58px; }
+  .touch #bar [data-do=cut] { grid-column: auto; }
   .touch #tasks { font-size: 15px; }
   .touch #tasks h2 { font-size: 21px; }
   #big { top: 16%; }

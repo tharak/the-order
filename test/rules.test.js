@@ -7,7 +7,7 @@ import { BELLS, LANDING_SPOT, PLAN, COLS, SHIP, onDeck, reach, spots } from '../
 import { Field, canStand, open } from '../public/shared/nav.js';
 import { Room } from '../public/shared/room.js';
 
-const still = { m: null, y: 0, f: false, j: false, t: false, o: false, d: 0, w: 0 };
+const still = { m: null, y: 0, f: false, j: false, t: false, o: false, d: 0, throw: false, push: false, pull: false };
 const run = (g, seconds, each = () => {}) => { const seen = []; for (let i = 0; i < seconds * C.TICK_RATE; i++) { each(i); g.step(); seen.push(...g.events); g.events = []; } return seen; };
 const empty = (more = {}) => { const g = new Game({ seed: 1, ...more }); g.units = []; const p = g.addPlayer('a', 'Ann'); g.units = []; return [g, p]; };
 const escape = () => { const [g, p] = empty(); g.enter(C.ESCAPE); g.turned = true; p.toll = 0; return [g, p]; };
@@ -65,8 +65,8 @@ test('the ninth bell turns every soldier, wherever they were posted', () => {
   assert.ok(close.every((u) => u.st === C.S_STUN), 'the bell gives a moment to run');
   assert.equal(p.hp, C.HP);
   assert.ok(g.drops.some((d) => d.what === C.RELIC));
-  const stores = g.drops.filter((d) => d.what > C.FLASK && d.what <= C.LIGHT && onDeck(d));
-  assert.ok(stores.length >= 4 && stores.every((d) => canStand(d.x, d.z)), 'there is ammo on the ship, within reach');
+  const stores = g.drops.filter((d) => d.what === C.FLASK && onDeck(d));
+  assert.ok(stores.length >= 2 && stores.every((d) => canStand(d.x, d.z)), 'there are flasks on the ship, within reach');
 });
 
 test('soldiers do not hurt their warden before the order, and do after it', () => {
@@ -92,83 +92,106 @@ test('a dash passes through bolts', () => {
   assert.equal(p.hp, C.HP - 30);
 });
 
-test('a shield stops shots from the front only', () => {
-  const [g, p] = escape();
-  const u = g.add(C.BULWARK, p.b.x + 5, p.b.z);
-  const shot = (a, x) => g.shoot({ x, z: u.z, a, speed: 36, range: 20, dmg: 40, foe: false, by: 'a' });
-  u.st = C.S_RISE; u.t = 9; u.yaw = Math.PI;
-  shot(0, u.x - 3);
-  run(g, 0.3);
-  assert.ok(u.max - u.hp < 6);
-  shot(Math.PI, u.x + 3);
-  run(g, 0.3);
-  assert.ok(u.max - u.hp > 40);
-});
+const dummy = (g, kind, x, z, yaw = Math.PI) => g.add(kind, x, z, { st: C.S_RISE, t: 99, yaw }); // stands there and does nothing
 
-test('the saber cuts what is in front, through shields, and every third swing all around', () => {
-  const [g, p] = escape();
-  const front = g.add(C.BULWARK, p.b.x + 2, p.b.z), behind = g.add(C.RIFLE, p.b.x - 2, p.b.z), far = g.add(C.RIFLE, p.b.x + 5, p.b.z);
-  for (const u of [front, behind, far]) { u.st = C.S_RISE; u.t = 99; u.yaw = Math.PI; }
-  const cuts = [];
-  run(g, 0.45, () => { g.command('a', { ...still, f: true, w: C.SABER }); front.kx = 0; });
-  assert.ok(front.max - front.hp >= C.WEAPONS[C.SABER].dmg, 'the shield does not help');
+test('the katana cuts what is in front, and every third swing all around, for as long as one likes', () => {
+  const [g, p] = escape(), swing = { ...still, f: true };
+  const front = dummy(g, C.UMBER, p.b.x + 2, p.b.z), behind = dummy(g, C.RIFLE, p.b.x - 2, p.b.z), far = dummy(g, C.RIFLE, p.b.x + 5, p.b.z);
+  g.command('a', swing);
+  assert.equal(front.max - front.hp, C.CUT.dmg);
   assert.equal(behind.hp, behind.max);
   assert.equal(far.hp, far.max);
-  cuts.push(...run(g, 0.9, () => g.command('a', { ...still, f: true, w: C.SABER })).filter((e) => e.e === 'slash').map((e) => e.n));
+  const cuts = run(g, C.CUT.every * 2 + 0.1, () => g.command('a', swing)).filter((e) => e.e === 'slash').map((e) => e.n);
   assert.ok(cuts.includes(3));
   assert.ok(behind.hp < behind.max, 'the third swing goes round');
+  const more = run(g, 60, () => { g.command('a', swing); front.hp = front.max; p.hp = C.HP; }).filter((e) => e.e === 'slash').length;
+  assert.ok(more > 60 / C.CUT.every * 0.85, `${more} cuts in a minute`);
 });
 
-test('the saber burns bolts out of the air', () => {
+test('the katana cuts bolts out of the air', () => {
   const [g, p] = escape();
   g.shoot({ x: p.b.x + 4, z: p.b.z, a: Math.PI, speed: 13, range: 10, dmg: 30, foe: true, by: null });
-  const seen = run(g, 0.6, () => g.command('a', { ...still, f: true, w: C.SABER }));
+  const seen = run(g, 0.6, () => g.command('a', { ...still, f: true }));
   assert.equal(p.hp, C.HP);
   assert.ok(seen.some((e) => e.e === 'burn'));
 });
 
-test('the saber spares the Cast while they are loyal', () => {
-  const [g, p] = empty(), u = g.add(C.RIFLE, p.b.x + 1.5, p.b.z);
-  run(g, 1.5, () => g.command('a', { ...still, f: true, w: C.SABER }));
+test('a shield stops a cut from the front, but not from behind or on the ground', () => {
+  const [g, p] = escape(), u = dummy(g, C.BULWARK, p.b.x + 2, p.b.z);
+  const cut = () => { const was = u.hp; p.cool = p.comboT = 0; g.command('a', { ...still, f: true }); return was - u.hp; };
+  assert.equal(cut(), C.CUT.dmg * C.SHIELDED);
+  u.yaw = 0;
+  assert.equal(cut(), C.CUT.dmg);
+  u.yaw = Math.PI; u.st = C.S_FALLEN;
+  assert.equal(cut(), C.CUT.dmg);
+});
+
+test('a thrown katana hits on the way out and on the way back, and only then can cut again', () => {
+  const [g, p] = escape(), one = dummy(g, C.UMBER, p.b.x + 4, p.b.z), two = dummy(g, C.UMBER, p.b.x + 8, p.b.z);
+  g.command('a', { ...still, throw: true });
+  assert.ok(p.blade);
+  let far = 0;
+  const seen = run(g, 0.5, () => { g.command('a', { ...still, f: true }); far = Math.max(far, p.blade.x - p.b.x); });
+  assert.ok(!seen.some((e) => e.e === 'slash'), 'no cut with an empty hand');
+  run(g, 1.5, () => g.command('a', still));
+  assert.ok(far > 9);
+  assert.equal(p.blade, null);
+  assert.equal(one.max - one.hp, C.THROW.dmg * 2);
+  assert.equal(two.max - two.hp, C.THROW.dmg * 2);
+  assert.ok(run(g, 0.5, () => g.command('a', { ...still, f: true })).some((e) => e.e === 'slash'));
+});
+
+test('push throws those in front away, pull brings them close; both fall, and have to get up before they attack', () => {
+  for (const [spell, from, there] of [['push', 3, (d) => d > 7], ['pull', 10, (d) => d < 2.6]]) {
+    const [g, p] = escape();
+    Object.assign(p.b, { x: BELLS[0].x - 6, z: BELLS[0].z + 5 }); // an open square
+    const u = g.add(C.BULWARK, p.b.x + from, p.b.z, { hunting: true }), side = dummy(g, C.RIFLE, p.b.x, p.b.z + 4);
+    const states = new Set();
+    let down = 0, hit = false;
+    g.command('a', { ...still, [spell]: true });
+    assert.equal(u.st, C.S_FLUNG);
+    assert.equal(side.st, C.S_RISE, 'not those beside');
+    run(g, 0.6, () => { g.command('a', still); states.add(u.st); });
+    assert.ok(there(Math.hypot(u.x - p.b.x, u.z - p.b.z)), `${spell}: ${Math.hypot(u.x - p.b.x, u.z - p.b.z).toFixed(1)} m away`);
+    run(g, 5, () => { g.command('a', still); states.add(u.st); if (u.st === C.S_FALLEN || u.st === C.S_GETUP) { down++; hit ||= p.hp < C.HP; } });
+    assert.ok(states.has(C.S_FALLEN) && states.has(C.S_GETUP));
+    assert.ok(down * C.DT > 1.2, 'takes its time');
+    assert.ok(!hit, 'does nothing until it stands');
+    assert.ok(![C.S_FLUNG, C.S_FALLEN, C.S_GETUP].includes(u.st), 'and does stand up');
+    assert.ok(p[spell] < C[spell.toUpperCase()].pause);
+    g.command('a', { ...still, [spell]: true });
+  }
+});
+
+test('whoever is pushed into a wall is hurt by it; the big ones only stagger', () => {
+  const [g, p] = escape(), wall = spots('#').find((s) => reach(s.x - 2.6, s.z, -1, 0, 8) > 7.9 && canStand(s.x - 3, s.z));
+  Object.assign(p.b, { x: wall.x - 6, z: wall.z });
+  const u = dummy(g, C.BULWARK, wall.x - 3.2, wall.z);
+  g.command('a', { ...still, push: true });
+  const seen = run(g, 0.6, () => g.command('a', still));
+  assert.ok(seen.some((e) => e.e === 'fall' && e.s === 1));
+  assert.equal(u.max - u.hp, C.PUSH.dmg + C.SLAM_DMG);
+  const [h, q] = escape(), boss = dummy(h, C.UMBER, q.b.x + 3, q.b.z);
+  h.command('a', { ...still, push: true });
+  assert.equal(boss.st, C.S_STUN);
+});
+
+test('a dash cuts everyone it goes through, once', () => {
+  const [g, p] = escape(), on = dummy(g, C.UMBER, p.b.x + 2, p.b.z), off = dummy(g, C.RIFLE, p.b.x + 2, p.b.z + 3);
+  run(g, 0.5, (i) => g.command('a', { ...still, m: 0, j: i === 0 }));
+  assert.equal(on.max - on.hp, C.DASH_DMG);
+  assert.equal(off.hp, off.max);
+  assert.ok(p.b.x > on.x, 'and comes out behind them');
+});
+
+test('nothing a warden does hurts the Cast while they are loyal', () => {
+  const [g, p] = empty(), u = g.add(C.RIFLE, p.b.x + 2, p.b.z);
+  for (const what of ['f', 'throw', 'push', 'pull', 'j']) run(g, 1.5, () => g.command('a', { ...still, y: Math.atan2(u.z - p.b.z, u.x - p.b.x), [what]: true }));
   assert.equal(u.hp, u.max);
+  assert.ok(u.st < C.S_FLUNG);
 });
 
-test('every weapon runs dry, the next one is drawn, and the saber always finds a little light again', () => {
-  const [g, p] = escape();
-  p.b.mode = C.UP;
-  for (let w = 0; w < C.WEAPONS.length; w++) {
-    p.ammo = C.WEAPONS.map((_, i) => (i === w ? 2 : 0));
-    p.weapon = w; p.cool = 0; p.glow = -9; // its light stays away for now
-    const seen = run(g, 0.9 + C.WEAPONS[w].every, () => g.command('a', { ...still, f: true, w }));
-    assert.equal(seen.filter((e) => e.e === 'shot' || e.e === 'slash').length, 2, `${C.WEAPONS[w].name} fires twice with two left`);
-    assert.equal(p.ammo[w], 0);
-  }
-  p.ammo = [0, 4, 0, 0]; p.weapon = 0;
-  g.command('a', { ...still, f: true, w: 1 });
-  assert.equal(p.weapon, 1);
-  p.ammo = [0, 0, 0, 0]; p.glow = 0;
-  run(g, C.GLOW_EVERY * (C.GLOW_TO + 3), () => g.command('a', still));
-  assert.deepEqual(p.ammo, [0, 0, 0, C.GLOW_TO]);
-});
-
-test('the dead leave ammo for what a warden is short of; full weapons leave it lying', () => {
-  const [g, p] = escape(), got = [0, 0, 0, 0];
-  for (let w = 0; w < 4; w++) {
-    p.ammo = C.WEAPONS.map((q, i) => (i === w ? 0 : q.max));
-    for (let i = 0; i < 40; i++) if (g.wanted(p) === w) got[w]++;
-    assert.ok(got[w] > 30, `${C.WEAPONS[w].name}: ${got[w]} of 40`);
-  }
-  p.ammo = C.WEAPONS.map((q) => q.max);
-  p.ammo[1] = 0;
-  g.drops = [];
-  g.drop(p.b.x, p.b.z, C.ROUNDS);
-  g.drop(p.b.x, p.b.z, C.SHELLS);
-  g.step();
-  assert.deepEqual(g.drops.map((d) => d.what), [C.ROUNDS]);
-  assert.equal(p.ammo[1], C.WEAPONS[1].box);
-});
-
-test('a warden picks the colour of their saber, and everyone sees it', () => {
+test('a warden picks the colour of their katana, and everyone sees it', () => {
   const room = new Room({ seed: 1 });
   let seen = null;
   room.join('a', 'Ann', () => {});
@@ -254,4 +277,13 @@ test('whole runs come to an end, alone and together', () => {
     assert.ok(g.turned);
     for (const u of g.units) assert.ok(Number.isFinite(u.x) && Number.isFinite(u.z));
   }
+});
+
+test('a key press survives a connection that stalls', () => {
+  const room = new Room({ seed: 1, start: 'ninth' });
+  room.join('a', 'Ann', () => {});
+  const p = room.game.players.get('a');
+  for (let s = 1; s <= 30; s++) room.receive('a', { t: 'cmd', s, m: null, y: 0, d: 0, p: +(s === 2) }); // all at once
+  for (let i = 0; i < 4; i++) room.tick();
+  assert.ok(p.push > 0);
 });

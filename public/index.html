@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>The Order</title>
-<meta name="claude:search" content="The Order is a top-down twin-stick shooter for one to four players in the browser. You are a warden who leads an army of clay soldiers to retake a drowned valley from pale salt creatures by ringing three bells; then a ninth bell rings, the army turns on you, and you fight your way back to your ship through the posts you garrisoned yourself. A dark 3D co-op action game with an extraction finale.">
+<meta name="claude:search" content="The Order is a top-down action game for one to four players in the browser. You are a warden with a katana made of light and the magic to push, pull and throw, who leads an army of clay soldiers to retake a drowned valley from pale salt creatures by ringing three bells; then a ninth bell rings, the army turns on you, and you fight your way back to your ship through the posts you garrisoned yourself. A dark 3D co-op action game with an extraction finale.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,12 +13,12 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <!-- weapons, 48 x 30 -->
-  <symbol id="i-w0" viewBox="0 0 48 30"><path d="M1 13 12 7.5h7V16h-6.500L5 22H1z"/><path d="M18 6h13v11H18z"/><path d="M30 8.500h14V12H30z"/><path d="M42.500 6.800H47v7h-4.500z"/><path d="M20 16h5l-2.200 8h-5z"/><path d="M33.500 12h2v5h-2zM30 16.500h9v2.200h-9zM30 27h9v2.200h-9z"/><path class="lit" d="M31.200 19.400h6.600v6.800h-6.600z"/></symbol>
-  <symbol id="i-w1" viewBox="0 0 48 30"><path d="M1 14 12 8h6v9h-5.500L5 24H1z"/><path d="M17 7h8v11h-8z"/><path d="M24 7.500h13L47 3v8.600H24z"/><path d="M24 13.400h23V22l-10-4.500H24z"/><path d="M18 17h5l-2.200 8.500h-5z"/><path d="M27 16h8v6h-8z"/></symbol>
-  <symbol id="i-w2" viewBox="0 0 48 30"><path d="M1 4.500 7 7h4v12H7l-6 2.500z"/><path d="M13 7h17v12H13z"/><path d="M32 7h7v12h-7z"/><path d="M40.500 4H47v18h-6.500z"/><path d="M17 19h6l-2.400 9H15z"/><path d="M32.500 19H36v6.500h-3.500z"/><path d="M23 2.500h7V6h-7z"/></symbol>
-  <symbol id="i-w3" viewBox="0 0 48 30"><path class="light" d="M15 22C26 17.800 35 12.600 42.800 6.200L47 1.200 40.500 4C32 10 23.500 14.700 13.700 18.600z"/><path d="M10.900 15.400l2.300-1 4 9.800-2.300 1z"/><path d="M12.300 19l1.400 3.300-9.600 5a1.900 1.900 0 0 1-1.700-3.500z"/></symbol>
-  <!-- what else a warden does, 32 x 32 -->
+  <!-- the katana, 48 x 30 -->
+  <symbol id="i-cut" viewBox="0 0 48 30"><path class="light" d="M15 22C26 17.800 35 12.600 42.800 6.200L47 1.200 40.500 4C32 10 23.500 14.700 13.700 18.600z"/><path d="M10.900 15.400l2.300-1 4 9.800-2.300 1z"/><path d="M12.300 19l1.400 3.300-9.600 5a1.900 1.900 0 0 1-1.700-3.500z"/></symbol>
+  <!-- what a warden does, 32 x 32 -->
+  <symbol id="i-throw" viewBox="0 0 32 32"><path class="light" d="M13 20.800C18 17.500 21.500 14 25.200 7.800 19.500 12.200 16 15 11.300 18.200z"/><path d="M8.900 16.700l1.700-1.200 4.300 6-1.700 1.200z"/><path d="M9.800 19.600l1.500 2.100-4 3.300a1.400 1.400 0 0 1-1.900-2.300z"/><path class="line" d="M21.500 3.800A13.300 13.300 0 0 0 3.400 13M10.500 28.200A13.300 13.300 0 0 0 28.600 19"/><path d="M.2 11.500l7.600.9-4.600 5.800zM31.800 20.500l-7.600-.9 4.600-5.800z"/></symbol>
+  <symbol id="i-push" viewBox="0 0 32 32"><path d="M5.200 17V8.600a1.500 1.500 0 0 1 3 0V15h.6V5.500a1.500 1.500 0 0 1 3 0V15h.6V4.800a1.500 1.500 0 0 1 3 0V15h.6V7.300a1.500 1.500 0 0 1 3 0V21c0 5-2.600 8-6.900 8-3.700 0-5.500-1.600-7.200-5L1.400 17.500a1.500 1.500 0 0 1 2.500-1.700z"/><path class="line" d="M22.500 11.500l4 5-4 5M27 9l4 7.500-4 7.500"/></symbol>
+  <symbol id="i-pull" viewBox="0 0 32 32"><path d="M5.200 17V8.600a1.500 1.500 0 0 1 3 0V15h.6V5.500a1.500 1.500 0 0 1 3 0V15h.6V4.800a1.500 1.500 0 0 1 3 0V15h.6V7.300a1.500 1.500 0 0 1 3 0V21c0 5-2.600 8-6.900 8-3.700 0-5.500-1.600-7.200-5L1.400 17.500a1.500 1.500 0 0 1 2.500-1.700z"/><path class="line" d="M26.500 11.500l-4 5 4 5M30.800 9l-4 7.500 4 7.500"/></symbol>
   <symbol id="i-toll" viewBox="0 0 32 32"><path fill-rule="evenodd" d="M16 1.500a3.200 3.200 0 0 1 2.700 4.900C22.400 7.500 24 10.400 24 15c0 5 .4 8.700 1.600 12H6.400C7.600 23.700 8 20 8 15c0-4.600 1.600-7.500 5.300-8.600A3.200 3.200 0 0 1 16 1.500zm0 2a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400zM9.900 17l-.2 2.200h12.600l-.2-2.200z"/><path d="M13 28.300h6a3 3 0 0 1-6 0z"/><path class="line" d="M4.500 9.500a13 13 0 0 0-1 10.500M27.500 9.500a13 13 0 0 1 1 10.500"/></symbol>
   <symbol id="i-dash" viewBox="0 0 32 32"><path d="M9.500 11.500 21.800 2 31 11.200z"/><path d="M14 13h11.600l-2 7.500 4.900 9h-5L19 22.500 14.500 29H9l5.500-9.500z"/><path class="line" d="M1.500 12.500h5M1.500 18h8M1.500 23.500h5"/></symbol>
   <symbol id="i-send" viewBox="0 0 32 32"><path d="M5 2h3v28H5z"/><path d="M9 3h17l-4.500 5L26 13H9z"/><path d="M12 20h9v-4l9.500 6.700L21 29.500v-4h-9z"/></symbol>
@@ -43,7 +43,7 @@
       <select id="start"><option value="landing">The conquest</option><option value="ninth">The betrayal</option></select>
     </div>
     <fieldset id="blade">
-      <legend>Your saber</legend>
+      <legend>Your katana</legend>
       <svg id="katana" viewBox="0 0 300 34" aria-hidden="true">
         <path class="light" d="M78 15.500C150 13.500 220 9.500 296 3c-8 6.500-14 9.500-22 11-66 7.500-130 9.500-196 9.500z"/>
         <path d="M71 8h6.500v23H71z"/>
@@ -64,14 +64,15 @@
     </form>
     <p class="small" id="soloNote" hidden>Playing with friends works on the game’s own website, not in this preview.</p>
     <p id="error" role="alert"></p>
-    <p class="small touch-only">Left thumb walks. Right thumb aims, and fires when you push it out. Tap a weapon to draw it; the number on it is its ammo.</p>
+    <p class="small touch-only">Left thumb walks. Right thumb aims, and cuts when you push it out.</p>
     <dl class="keys">
-      <dt class="mouse-only">W A S D</dt><dd class="mouse-only">walk</dd><dt class="mouse-only">Mouse</dt><dd class="mouse-only">aim, fire</dd>
-      <dt class="mouse-only">1 2 3 4</dt><dd class="mouse-only">weapon</dd><dt class="mouse-only">Esc</dt><dd class="mouse-only">pause</dd>
-      <dt><svg><use href="#i-dash"/></svg><span class="mouse-only">Space</span></dt><dd>dash</dd>
+      <dt class="mouse-only">W A S D</dt><dd class="mouse-only">walk</dd><dt class="mouse-only">Mouse</dt><dd class="mouse-only">aim, cut</dd>
+      <dt><svg><use href="#i-pull"/></svg><span class="mouse-only">Q</span></dt><dd>pull close</dd>
+      <dt><svg><use href="#i-push"/></svg><span class="mouse-only">E</span></dt><dd>push away</dd>
+      <dt><svg><use href="#i-throw"/></svg><span class="mouse-only">R</span></dt><dd>throw katana</dd>
+      <dt><svg><use href="#i-dash"/></svg><span class="mouse-only">Space</span></dt><dd>dash through</dd>
       <dt><svg><use href="#i-toll"/></svg><span class="mouse-only">F</span></dt><dd>ring your bell</dd>
-      <dt><svg><use href="#i-send"/></svg><span class="mouse-only">Q</span></dt><dd>send army</dd>
-      <dt><svg><use href="#i-recall"/></svg><span class="mouse-only">Q</span></dt><dd>recall army</dd>
+      <dt><svg><use href="#i-send"/></svg><span class="mouse-only">C</span></dt><dd>send, recall</dd>
     </dl>
     <p class="small" id="best" hidden></p>
   </div>
@@ -91,15 +92,15 @@
   <div id="wait" hidden><b id="waitTitle"></b><span id="waitText"></span><button class="copy" hidden>Copy the invite link</button></div>
   <div id="bar">
     <div id="arms">
-      <button data-do="w0" aria-label="Repeater" title="Repeater"><i></i><svg><use href="#i-w0"/></svg><b></b><kbd>1</kbd></button>
-      <button data-do="w1" aria-label="Scattergun" title="Scattergun"><i></i><svg><use href="#i-w1"/></svg><b></b><kbd>2</kbd></button>
-      <button data-do="w2" aria-label="Thunderpipe" title="Thunderpipe"><i></i><svg><use href="#i-w2"/></svg><b></b><kbd>3</kbd></button>
-      <button data-do="w3" aria-label="Saber" title="Saber"><i></i><svg><use href="#i-w3"/></svg><b></b><kbd>4</kbd></button>
+      <button data-do="order" aria-label="Send your army" title="Send your army"><i></i><svg><use href="#i-send"/></svg><kbd>C</kbd></button>
+      <button data-do="toll" aria-label="Ring your bell" title="Ring your bell"><i></i><svg><use href="#i-toll"/></svg><kbd>F</kbd></button>
     </div>
     <div id="acts">
-      <button data-do="order" aria-label="Send your army" title="Send your army"><i></i><svg><use href="#i-send"/></svg><kbd>Q</kbd></button>
-      <button data-do="toll" aria-label="Ring your bell" title="Ring your bell"><i></i><svg><use href="#i-toll"/></svg><kbd>F</kbd></button>
-      <button data-do="dash" aria-label="Dash" title="Dash"><i></i><svg><use href="#i-dash"/></svg><kbd>Space</kbd></button>
+      <button data-do="cut" aria-label="Cut" title="Cut"><i></i><svg><use href="#i-cut"/></svg><kbd>Click</kbd></button>
+      <button data-do="pull" aria-label="Pull enemies to you" title="Pull enemies to you"><i></i><svg><use href="#i-pull"/></svg><kbd>Q</kbd></button>
+      <button data-do="push" aria-label="Push enemies away" title="Push enemies away"><i></i><svg><use href="#i-push"/></svg><kbd>E</kbd></button>
+      <button data-do="throw" aria-label="Throw the katana" title="Throw the katana"><i></i><svg><use href="#i-throw"/></svg><kbd>R</kbd></button>
+      <button data-do="dash" aria-label="Dash through enemies" title="Dash through enemies"><i></i><svg><use href="#i-dash"/></svg><kbd>Space</kbd></button>
     </div>
   </div>
   <div id="stickL" class="stick"><div></div></div>

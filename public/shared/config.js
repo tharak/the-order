@@ -10,17 +10,17 @@ export const DT = 1 / TICK_RATE;
 export const SNAPSHOT_EVERY = 2; // ticks between two snapshots (15 per second)
 export const MAX_PLAYERS = 4;
 export const SIGHT = 36; // how far from a warden others are sent to them
-export const MAX_REWIND = 12; // the most connection delay, in ticks, that a shooter is compensated for
+export const MAX_REWIND = 12; // the most connection delay, in ticks, that a warden is compensated for
 
 // --- a warden (the players)
 export const RADIUS = 0.45;
-export const SPEED = 5.8;
-export const SPEED_FIRING = 4.7;
+export const SPEED = 6.1;
+export const SPEED_CUTTING = 5.9;
 export const SPEED_DOWN = 0.9;
 export const ACCEL = 60;
 export const DASH_SPEED = 17;
-export const DASH_TIME = 0.2; // nothing can hurt you meanwhile
-export const DASH_PAUSE = 1.3;
+export const DASH_TIME = 0.24; // nothing can hurt you meanwhile
+export const DASH_PAUSE = 1.1;
 export const HP = 100;
 export const MEND_TO = 45; // health comes back by itself up to here
 export const MEND_AFTER = 5; // seconds without a scratch
@@ -30,29 +30,29 @@ export const REVIVE_TIME = 2.6;
 export const REVIVE_REACH = 2.2;
 export const CARRY_TIME = 4; // the Cast carry you back to the last bell, while they are still yours
 
-// --- weapons. speed in m/s, spread in radians each way; ammo to begin with, at most, and in one box
-export const WEAPONS = [
-  { name: 'Repeater', every: 0.125, dmg: 13, speed: 36, range: 23, spread: 0.035, pellets: 1, ammo: 260, max: 400, box: 80 },
-  { name: 'Scattergun', every: 0.72, dmg: 15, speed: 32, range: 12, spread: 0.3, pellets: 9, ammo: 10, max: 40, box: 10, pierce: 1 },
-  { name: 'Thunderpipe', every: 1, dmg: 95, speed: 21, range: 22, spread: 0.01, pellets: 1, ammo: 3, max: 12, box: 3, blast: 3.7 },
-  // cuts everyone within reach at once, goes through shields and burns bolts out of the air
-  { name: 'Saber', every: 0.42, dmg: 36, range: 2.6, arc: 1.15, ammo: 30, max: 60, box: 15 },
-];
-export const SABER = 3;
-export const GLOW_TO = 12; // the saber's light comes back by itself up to this many swings, so nobody is ever left with nothing
-export const GLOW_EVERY = 0.7; // seconds for one of them, while it rests
-export const TINT = 0x35c8ff; // the colour of its light, until its owner picks another
-/** The weapon in hand: the wanted one, or if that is empty the first that is not. */
-export const drawn = (ammo, want) => (ammo[want] > 0 ? want : [0, SABER, 1, 2].find((w) => ammo[w] > 0) ?? want);
-export const SPEED_SABER = 6.4; // while swinging it
-export const COMBO_TIME = 0.8; // swings closer together than this belong together, and every third goes all the way round
-export const SPIN_DMG = 1.5; // times the damage of a plain swing
+// --- the katana, made of light. speed in m/s, angles in radians each way, damage in health points
+export const TINT = 0x35c8ff; // its colour, until its owner picks another
+export const CUT = { every: 0.36, dmg: 38, range: 2.7, arc: 1.2 };
+export const CUT_TIME = 0.26; // how long one sweeps, and stops bolts
+export const COMBO_TIME = 0.8; // cuts closer together than this belong together, and every third goes all the way round
+export const SPIN_DMG = 1.5; // times the damage of a plain cut
+export const SHIELDED = 0.25; // what is left of a cut that a shield stops
+// flies out, turns and comes back, and hits both ways
+export const THROW = { range: 11, speed: 25, r: 0.85, dmg: 42, pause: 1.6 }; // pause: from catching it to the next throw
+export const DASH_DMG = 32; // to everyone a warden dashes through
+export const DASH_REACH = 0.75;
 
-// --- what lies on the ground. A box of ammo is the weapon's number + 1
-export const FLASK = 0, ROUNDS = 1, SHELLS = 2, POWDER = 3, LIGHT = 4, CACHE = 5, RELIC = 6;
-export const FLASK_CHANCE = 0.07; // that the dead leave one
-export const AMMO_CHANCE = 0.36; // or a box of something the warden runs short of
-export const AMMO_MIX = [1, 0.45, 0.25, 0.5]; // how common each weapon's boxes are
+// --- magic. arc in radians each way, pause in seconds until it can be done again
+export const PUSH = { range: 9, arc: 0.8, far: 8, dmg: 10, pause: 6 };
+export const PULL = { range: 14, arc: 0.55, near: 2.3, dmg: 0, pause: 6 };
+export const FLING_SPEED = 24;
+export const SLAM_DMG = 26; // for being flung into a wall
+export const FALLEN_TIME = 1.5; // on the ground, and then
+export const GETUP_TIME = 0.7; // getting up again
+
+// --- what lies on the ground
+export const FLASK = 0, CACHE = 1, RELIC = 2;
+export const FLASK_CHANCE = 0.1; // that the dead leave one
 
 // --- the bell on a warden's back
 export const TOLL_RADIUS = 8.5;
@@ -81,7 +81,8 @@ export const EXTRA_HP = 0.45; // more health for the big ones for each warden af
 export const BOLT_SPEED = 13; // of the Cast's lances: slow enough to step out of the way
 
 // what a unit is doing (sent in snapshots)
-export const S_STAND = 0, S_WALK = 1, S_WINDUP = 2, S_STRIKE = 3, S_STUN = 4, S_RISE = 5, S_ASLEEP = 6, S_KNEEL = 7;
+export const S_STAND = 0, S_WALK = 1, S_WINDUP = 2, S_STRIKE = 3, S_STUN = 4, S_RISE = 5, S_ASLEEP = 6, S_KNEEL = 7,
+  S_FLUNG = 8, S_FALLEN = 9, S_GETUP = 10; // by a warden's magic
 
 // --- stage one: the conquest
 export const ARMY = 11; // and one more for each warden
@@ -93,7 +94,7 @@ export const TRIUMPH_TIME = 9;
 export const ORDER_TIME = 5.5;
 
 // --- stage two: the escape
-export const TOLL_EVERY = 20; // seconds between tolls, each of which sends another squad
+export const TOLL_EVERY = 13; // seconds between tolls, each of which sends another squad
 export const CASTOFF_TIME = 20;
 export const SHIP_REACH = 7;
 export const MAX_HUNTERS = 30; // and 8 more for each warden after the first
