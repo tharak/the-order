@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Order</title>
+<meta name="claude:search" content="The Order is a top-down twin-stick shooter for one to four players in the browser. You are a warden who leads an army of clay soldiers to retake a drowned valley from pale salt creatures by ringing three bells; then a ninth bell rings, the army turns on you, and you fight your way back to your ship through the posts you garrisoned yourself. A dark 3D co-op action game with an extraction finale.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Grenze+Gotisch:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="A valley at dusk, seen from above"></canvas>
+<div id="veil" aria-hidden="true"></div>
+
+<claude-header></claude-header>
+<main id="menu">
+  <div class="intro">
+    <h1>The Order</h1>
+    <p class="lead">You command the Cast, soldiers of fired clay who obey the bell on your back. Take the valley with them, post by post. Then a ninth bell rings, and every post you left behind stands between you and your ship.</p>
+  </div>
+  <div class="panel">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="off" placeholder="Warden">
+    <label for="start">Begin with</label>
+    <select id="start"><option value="landing">The conquest</option><option value="ninth">The betrayal</option></select>
+    <button id="alone" class="main">Play alone</button>
+    <form id="onlineForm" hidden>
+      <h2 id="onlineTitle">Play with up to three friends</h2>
+      <button type="button" id="host">Host a game</button>
+      <div class="row">
+        <label for="code">or join with a code</label>
+        <input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="join">Join</button>
+      </div>
+      <p class="small" id="hostNote">The game runs in the host’s browser, so the host keeps this tab open.</p>
+    </form>
+    <p class="small" id="soloNote" hidden>Playing with friends works on the game’s own website, not in this preview.</p>
+    <p id="error" role="alert"></p>
+    <dl class="keys">
+      <dt>W A S D</dt><dd>walk</dd><dt>Mouse</dt><dd>aim, fire</dd>
+      <dt>Space</dt><dd>dash</dd><dt>1 2 3</dt><dd>weapon</dd>
+      <dt>F</dt><dd>ring your bell</dd><dt>Q</dt><dd>send, recall army</dd>
+    </dl>
+    <p class="small touch-only">Left thumb walks. Right thumb aims, and fires when you push it out.</p>
+    <p class="small" id="best" hidden></p>
+  </div>
+</main>
+
+<div id="hud" hidden>
+  <div id="vitals">
+    <div class="bar" id="health" role="meter" aria-label="Health"><i></i><b>100</b></div>
+    <div id="arm"><b id="weapon">Repeater</b> <span id="ammo"></span></div>
+    <ul id="friends"></ul>
+  </div>
+  <div id="tasks"><h2 id="taskTitle"></h2><ul id="taskList"></ul><p id="purse"></p></div>
+  <div id="boss" hidden><b></b><div class="bar"><i></i></div></div>
+  <canvas id="map" width="240" height="180" aria-label="Map"></canvas>
+  <div id="arrows" aria-hidden="true"></div>
+  <div id="big" aria-live="assertive"><b></b><span></span></div>
+  <p id="say" aria-live="polite" hidden><b></b><span></span></p>
+  <div id="wait" hidden><b id="waitTitle"></b><span id="waitText"></span><button class="copy" hidden>Copy the invite link</button></div>
+  <div id="acts">
+    <button data-do="toll"><i></i><b>Bell</b><kbd>F</kbd></button>
+    <button data-do="dash"><i></i><b>Dash</b><kbd>Space</kbd></button>
+    <button data-do="order"><i></i><b>Send</b><kbd>Q</kbd></button>
+    <button data-do="swap"><i></i><b>Weapon</b><kbd>1 2 3</kbd></button>
+  </div>
+  <div id="stickL" class="stick"><div></div></div>
+  <div id="stickR" class="stick"><div></div></div>
+  <div class="corner"><button id="mute" aria-pressed="false">Sound</button><button id="menuButton">Menu</button></div>
+</div>
+
+<div id="over" hidden>
+  <h2 id="overTitle"></h2>
+  <p id="overText"></p>
+  <table><thead><tr><th>Warden</th><th>Hush</th><th>Traitors</th><th>Seals</th><th>Fate</th></tr></thead><tbody id="overRows"></tbody></table>
+  <div class="row"><button id="again" class="main">Another run</button><button id="overLeave">Leave</button></div>
+</div>
+
+<div id="pause" hidden>
+  <h2 id="pauseTitle">Paused</h2>
+  <p id="pauseNote"></p>
+  <button id="resume" class="main">Back to the valley</button>
+  <button class="copy" hidden>Copy the invite link</button>
+  <button id="leave">Leave the game</button>
+</div>
+
+<noscript>The Order needs JavaScript.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
