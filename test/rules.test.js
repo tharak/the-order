@@ -123,6 +123,23 @@ test('a strong post holds its bell alone, and stands in the way later', () => {
   assert.ok(g.guards(b).every((u) => !u.hunting), 'they wait at their post');
 });
 
+test('once the Cantor has come no bell falls, and a raid is over with its last raider', () => {
+  const [g, p, b] = held(), [, nests, choir] = g.bells, raiders = () => g.units.filter((u) => u.raid === b.i);
+  g.units = [];
+  p.b.x = LANDING_SPOT.x; p.b.z = LANDING_SPOT.z;
+  b.raidT = 1;
+  run(g, 1.5, () => { p.hp = C.HP; g.musterT = 0; });
+  assert.ok(b.raided && raiders().length);
+  Object.assign(nests, { open: 3, raidT: 1.5 });
+  const seen = run(g, 40, () => { p.b.x = choir.x; p.b.z = choir.z + 2; p.hp = C.HP; g.musterT = 0; g.units = g.units.filter((u) => u.kind === C.CANTOR || u.raid === b.i); for (const u of raiders()) Object.assign(u, { x: b.x + 1, z: b.z }); });
+  assert.ok(choir.met);
+  assert.ok(b.raided && b.open === 3 && b.fall === 0, 'they stand at the bell, and it is still yours');
+  assert.ok(!seen.some((e) => e.e === 'raid'), 'and no others come');
+  g.units = g.units.filter((u) => u.raid !== b.i);
+  run(g, 0.1);
+  assert.equal(b.raided, false);
+});
+
 test('soldiers do not hurt their warden before the order, and do after it', () => {
   const [g, p] = empty();
   const u = g.add(C.RIFLE, p.b.x + 5, p.b.z - 1);

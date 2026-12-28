@@ -971,7 +971,7 @@ export class Game {
       choir.open = 1;
       if (!this.picketed) { this.picketed = true; this.pickets(); this.say('pickets'); }
     }
-    if (!choir.met) for (const b of [hold, nests]) if (b.open === 3) this.raid(b);
+    for (const b of [hold, nests]) if (b.open === 3) this.raid(b, choir.met);
     if (choir.open === 1) {
       const boss = this.units.find((u) => u.kind === CANTOR);
       choir.busy = !!boss;
@@ -999,10 +999,9 @@ export class Game {
     }
   }
 
-  /** The Hush want their bells back, and get one that nobody defends. */
-  raid(b) {
-    b.raidT -= DT;
-    if (b.raidT <= 0) {
+  /** The Hush want their bells back, and get one that nobody defends. Once the Cantor has come no more of them do, and no bell falls. */
+  raid(b, last) {
+    if (!last && (b.raidT -= DT) <= 0) {
       b.raidT = C.RAID_EVERY;
       this.wave(b, C.RAID_SIZE + C.RAID_GROWS * b.raids++ + 2 * (this.players.size - 1), 99, { raid: b.i });
       this.tell('raid', { i: b.i });
@@ -1011,7 +1010,7 @@ export class Game {
     const foes = this.units.filter((u) => u.raid === b.i);
     b.raided = foes.length > 0;
     const held = this.guards(b).length > 0 || this.standing().some((p) => dist(p.b, b) < C.POST_REACH);
-    b.fall = !held && foes.some((u) => dist(u, b) < 6) ? b.fall + DT / C.FALL_TIME : Math.max(0, b.fall - DT / C.FALL_TIME);
+    b.fall = !last && !held && foes.some((u) => dist(u, b) < 6) ? b.fall + DT / C.FALL_TIME : Math.max(0, b.fall - DT / C.FALL_TIME);
     if (b.fall < 1) return;
     Object.assign(b, { open: 2, fall: 0, ring: 0, raided: false });
     this.bells[CHOIR].open = 0;
