@@ -64,8 +64,8 @@ export class Hud {
     this.act('toll', me.toll / 100, me.toll >= 100);
     this.act('dash', 1 - pause / C.DASH_PAUSE, false);
     this.act('order', 1, false);
-    const back = me.order && !turned, b = this.acts.order;
-    if (b.dataset.back !== String(!!back)) { b.dataset.back = !!back; b.querySelector('use').setAttribute('href', back ? '#i-recall' : '#i-send'); b.title = back ? 'Recall your army' : 'Send your army'; b.setAttribute('aria-label', b.title); }
+    const back = me.order && !turned, how = back ? 'Recall your army' : me.post ? 'Post a soldier here, or call one back' : 'Send your army', b = this.acts.order;
+    if (b.dataset.how !== how) { b.dataset.how = how; b.querySelector('use').setAttribute('href', back ? '#i-recall' : '#i-send'); b.title = how; b.setAttribute('aria-label', b.title); }
     this.acts.order.classList.toggle('dead', turned);
     this.friends(snap.wardens.filter((q) => q[0] !== you));
     this.tasks(snap, mine, me);
@@ -111,8 +111,9 @@ export class Hud {
     if (snap.stage <= C.CONQUEST) {
       title = 'Take the valley';
       const ring = 'Ring the bell';
-      rows.push([hold[0] === 3 ? 'Harbour bell' : `Harbour bell: ${hold[3] ? 'stay until it wakes' : 'hold the square'}`, hold[0] === 3, hold[0] === 3 ? null : hold[1]]);
-      rows.push([nests[0] === 3 ? 'Kiln bell' : `Kiln bell: ${nests[0] === 2 ? ring.toLowerCase() : `break the nests, ${Math.round((1 - nests[1]) * NESTS)} left`}`, nests[0] === 3, nests[0] === 2 ? nests[2] : nests[0] === 3 ? null : nests[1]]);
+      const kept = (name, b) => `${name}: ${b[5] ? `raided, ${b[4]} defending` : `${b[4]} posted`}`, falling = (b) => (b[6] > 0 ? b[6] : null);
+      rows.push([hold[0] === 3 ? kept('Harbour bell', hold) : `Harbour bell: ${hold[0] === 2 ? 'ring it again' : hold[3] ? 'stay until it wakes' : 'hold the square'}`, hold[0] === 3 && !hold[5], hold[0] === 3 ? falling(hold) : hold[0] === 2 ? hold[2] : hold[1]]);
+      rows.push([nests[0] === 3 ? kept('Kiln bell', nests) : `Kiln bell: ${nests[0] === 2 ? ring.toLowerCase() : `break the nests, ${Math.round((1 - nests[1]) * NESTS)} left`}`, nests[0] === 3 && !nests[5], nests[0] === 2 ? nests[2] : nests[0] === 3 ? falling(nests) : nests[1]]);
       rows.push([choir[0] === 3 ? 'Chapel bell' : `Chapel bell: ${choir[0] === 0 ? 'ring the other two first' : choir[0] === 2 ? ring.toLowerCase() : 'silence the Cantor'}`, choir[0] === 3, choir[0] === 2 ? choir[2] : null, choir[0] === 0]);
     } else if (snap.stage === C.TRIUMPH) title = 'The valley is yours';
     else if (snap.stage === C.ORDER) title = '';
@@ -199,6 +200,7 @@ export class Hud {
     g.clearRect(0, 0, W, H);
     g.drawImage(this.base, 0, 0, W, H);
     const dot = (x, z, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); };
+    for (const [x, z] of snap.posts) { g.strokeStyle = snap.turned ? '#ff4b33' : '#e8854f'; g.lineWidth = 1.5; g.strokeRect(X(x) - 2.5, Y(z) - 2.5, 5, 5); } // everyone you posted, wherever they are
     for (const u of snap.units) if (u[1] !== C.NEST) dot(u[2], u[3], 1.8, !C.isCast(u[1]) ? '#dff3e8' : snap.turned ? '#ff4b33' : '#e8854f');
     for (const u of snap.units) if (u[1] === C.NEST) dot(u[2], u[3], 4, '#dff3e8');
     for (const d of snap.drops) if (d[3] >= C.CACHE && !d[4]) { g.fillStyle = '#d8a548'; g.fillRect(X(d[1]) - 3, Y(d[2]) - 3, 6, 6); }

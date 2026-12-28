@@ -7,7 +7,8 @@ import { angleDiff, angleTo, dist } from './math.js';
 const { isCast, NEST, S_ASLEEP, S_KNEEL } = C;
 
 export class Autopilot {
-  constructor(game, id) { this.g = game; this.id = id; this.wander = 0; this.nest = null; this.stuck = 0; this.last = { x: 0, z: 0 }; }
+  /** guard: how many it wants at each bell before it goes on. */
+  constructor(game, id, { guard = 4 } = {}) { this.guard = guard; this.g = game; this.id = id; this.wander = 0; this.nest = null; this.stuck = 0; this.last = { x: 0, z: 0 }; }
 
   goal() {
     const g = this.g, p = g.players.get(this.id);
@@ -46,7 +47,14 @@ export class Autopilot {
       else if (!p.blade && gap > 2.6 && gap < 9) cmd.throw = true;
     }
     cmd.t = p.toll >= 100 && (close.length > 3 || (close.length > 1 && p.hp < 45));
-    const goal = this.goal();
+    const post = !target && !p.order && g.postAt(b), here = post ? g.guards(post).length : 0, placing = post && here < this.guard;
+    if (placing && g.tick % 10 === 0) { // round the bell, one after the other
+      const a = here * 0.8 + g.tick * 0.013, at = { x: post.x + Math.cos(a) * 5, z: post.z + Math.sin(a) * 5 };
+      cmd.y = angleTo(b, at);
+      cmd.d = Math.max(2, dist(at, b));
+      cmd.o = true;
+    }
+    const goal = placing && g.stageT % 60 < 45 ? null : this.goal();
     let dx = 0, dz = 0;
     if (goal) {
       const d = dist(goal.at, b);
@@ -80,7 +88,7 @@ export class Autopilot {
       cmd.m = Math.atan2(dz, dx);
       if (reach(b.x, b.z, Math.cos(cmd.m), Math.sin(cmd.m), 0.7, 0) < 0.6) cmd.m += 0.7;
     }
-    if (!target && cmd.m !== null) cmd.y = cmd.m;
+    if (!target && cmd.m !== null && !cmd.o) cmd.y = cmd.m;
     return cmd;
   }
 }

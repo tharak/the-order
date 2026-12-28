@@ -50,7 +50,8 @@ test('bells: hold one, break the nests of the other, and only then the chapel op
   g.hurt(boss, 9999, 'a');
   run(g, 2.5, stay(choir));
   assert.equal(g.stage, C.TRIUMPH);
-  assert.ok(g.units.filter((u) => u.post).length >= 15, 'the posts are manned');
+  assert.ok(g.guards(hold).length && g.guards(nests).length, 'somebody holds the bells');
+  assert.ok(g.units.filter((u) => u.post && u.bell === undefined).length >= 9, 'and there are pickets on the roads');
 });
 
 test('the ninth bell turns every soldier, wherever they were posted', () => {
@@ -67,6 +68,59 @@ test('the ninth bell turns every soldier, wherever they were posted', () => {
   assert.ok(g.drops.some((d) => d.what === C.RELIC));
   const stores = g.drops.filter((d) => d.what === C.FLASK && onDeck(d));
   assert.ok(stores.length >= 2 && stores.every((d) => canStand(d.x, d.z)), 'there are flasks on the ship, within reach');
+});
+
+/** The harbour bell has been rung, and its warden stands beside it with five soldiers. */
+const held = () => {
+  const [g, p] = empty(), b = g.bells[0];
+  g.enter(C.CONQUEST);
+  g.ring(b);
+  p.b.x = b.x; p.b.z = b.z + 3;
+  for (let i = 0; i < 5; i++) g.recruit(p.b, i);
+  return [g, p, b];
+};
+
+test('beside a rung bell the flag posts one soldier at a time, and calls them back', () => {
+  const [g, p, b] = held(), army = () => g.units.filter((u) => C.isCast(u.kind) && !u.post).length;
+  assert.equal(g.guards(b).length, C.POST_START);
+  const before = army();
+  g.command('a', { ...still, y: 0, d: 6, o: true });
+  assert.equal(g.guards(b).length, C.POST_START + 1);
+  assert.equal(army(), before - 1);
+  assert.equal(p.order, null, 'the others stay with the warden');
+  g.command('a', { ...still, y: 0, d: 6, o: true });
+  assert.equal(g.guards(b).length, C.POST_START, 'the same place again calls them back');
+  for (let i = 0; i < 12; i++) { g.recruit(p.b, i); g.command('a', { ...still, y: i * 0.5, d: 6 + (i % 2) * 3, o: true }); }
+  assert.ok(g.guards(b).length <= C.POST_MOST);
+});
+
+test('a bell that nobody defends falls to the Hush and has to be rung again', () => {
+  const [g, p, b] = held();
+  g.units = [];
+  p.b.x = LANDING_SPOT.x; p.b.z = LANDING_SPOT.z;
+  b.raidT = 1;
+  const seen = run(g, 40, () => { p.hp = C.HP; g.musterT = 0; });
+  assert.ok(seen.some((e) => e.e === 'raid') && seen.some((e) => e.e === 'fell'));
+  assert.equal(b.open, 2);
+  assert.equal(g.bells[2].open, 0, 'the chapel is shut');
+  p.b.x = b.x; p.b.z = b.z + 2;
+  run(g, 2, () => { p.hp = C.HP; });
+  assert.equal(b.open, 3);
+});
+
+test('a strong post holds its bell alone, and stands in the way later', () => {
+  const [g, p, b] = held();
+  g.units = [];
+  g.garrison(b, C.POST_MOST);
+  p.b.x = LANDING_SPOT.x; p.b.z = LANDING_SPOT.z;
+  b.raidT = 1;
+  run(g, 40, () => { p.hp = C.HP; g.musterT = 0; });
+  assert.equal(b.open, 3);
+  const n = g.guards(b).length;
+  assert.ok(n > 0);
+  g.betray();
+  assert.equal(g.guards(b).length, n);
+  assert.ok(g.guards(b).every((u) => !u.hunting), 'they wait at their post');
 });
 
 test('soldiers do not hurt their warden before the order, and do after it', () => {

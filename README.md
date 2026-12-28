@@ -4,17 +4,20 @@ A top-down action game for the browser, for one to four players. You are a warde
 and the magic to push, pull and throw. The bell on
 your back commands the Cast, an army of fired clay. Take a drowned valley back from the Hush with them,
 bell by bell. Then a ninth bell rings that nobody in the valley rang, and the army turns on you. Your ship is
-at the far end of the map, behind every post you garrisoned on the way.
+at the far end of the map, behind every post you manned on the way.
 
 ## How a run goes
 
 1. **The conquest.** Three tasks: hold the harbour square until its bell wakes, break the nests around the
    kilns, and silence the Cantor in the chapel yard. The first two can be done in either order. Each bell you
-   ring gets a garrison and becomes the place you are carried to when you fall. When both are rung, pickets
-   take up posts on the roads.
+   ring becomes the place you are carried to when you fall. When both are rung, pickets take up posts on the roads.
+   **You decide who stays behind.** Two soldiers stay at a bell by themselves. Beside a rung bell the flag button
+   posts one more where you point, up to eight, and the same place again calls them back. The Hush come back for
+   their bells, each time with more, and take one that nobody defends. Then it has to be rung again.
 2. **The ninth bell.** A few seconds of quiet. Then all of them turn.
 3. **The escape.** Every soldier you shatter pays seals, but they only count if you get out. A squad of
-   hunters arrives every 13 seconds, each bigger than the last. The caches you opened hold 10 seals each now.
+   hunters arrives every 13 seconds, each bigger than the last. Your own posts answer the ninth bell: every
+   two soldiers you left at the bells make each squad one bigger, and pay seals of their own. The caches you opened hold 10 seals each now.
    At the ship, stay on deck until it has cast off. Whoever is not aboard is left behind.
 
 Friends can lift each other up. Alone, your bell saves you once.
@@ -30,7 +33,7 @@ Friends can lift each other up. Alone, your bell saves you once.
 | Throw the katana | R or right button | katana with arrows around it | RB |
 | Dash through enemies and bolts | Space | runner | A |
 | Ring your bell: throws everyone back | F | bell | X |
-| Send the army where you aim, call it back | C or middle button | flag | Y |
+| Send the army where you aim, call it back; beside a rung bell, post a soldier | C or middle button | flag | Y |
 
 A button on a touch screen goes for the closest enemy unless your right thumb is aiming.
 

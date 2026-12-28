@@ -103,7 +103,8 @@ export class Room {
     const army = g.units.filter((u) => C.isCast(u.kind) && !u.post).length;
     const common = {
       t: 'snap', k: g.tick, run: this.run, stage: g.stage, time: r2(g.stageT), turned: g.turned, wardens, orders, army, tolls: g.tolls,
-      bells: g.bells.map((b) => [b.open, r2(b.done), r2(b.ring), +b.busy]),
+      bells: g.bells.map((b) => [b.open, r2(b.done), r2(b.ring), +b.busy, g.guards(b).length, +b.raided, r2(b.fall)]),
+      posts: g.units.filter((u) => u.post).map((u) => [r2(u.post.x), r2(u.post.z)]),
       castoff: r2(g.castoff / C.CASTOFF_TIME), next: Math.ceil(C.TOLL_EVERY - g.tollT),
     };
     for (const [id, c] of this.clients) {
@@ -117,7 +118,7 @@ export class Room {
         ev: c.events.filter((e) => e.x === undefined || e.e === 'bell' || close(e.x, e.z)),
         me: {
           ack: c.ack, eye: eye.id, body: BODY_KEYS.map((k) => p.b[k]), state: p.state, hp: Math.ceil(p.hp), push: r2(p.push), pull: r2(p.pull), throw: p.blade ? C.THROW.pause : r2(p.throw),
-          toll: Math.floor(p.toll), last: p.last, order: !!p.order,
+          toll: Math.floor(p.toll), last: p.last, order: !!p.order, post: !p.order && !!g.postAt(p.b),
         },
       });
       c.events = [];

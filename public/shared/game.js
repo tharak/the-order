@@ -38,12 +38,14 @@ export class Game {
     this.tolls = 0;
     this.tollT = 0;
     this.castoff = 0;
+    this.answer = 0;
+    this.picketed = false;
     this.musterT = 0;
     this.waveT = 0;
     this.said = new Set();
     this.home = { ...LANDING_SPOT };
     // open: 0 not yet, 1 to be fought for, 2 to be rung, 3 rung
-    this.bells = BELLS.map((b, i) => ({ ...b, i, open: i === CHOIR ? 0 : 1, done: 0, ring: 0, busy: false }));
+    this.bells = BELLS.map((b, i) => ({ ...b, i, open: i === CHOIR ? 0 : 1, done: 0, ring: 0, busy: false, fall: 0, raidT: 0, raids: 0, raided: false }));
     this.toWardens = new Field();
     this.toAnyone = new Field();
     this.toShip = new Field().aim([SHIP]);
@@ -76,7 +78,7 @@ export class Game {
     this.home = this.beside(CHOIR);
     this.add(UMBER, this.home.x + 3, this.home.z + 1);
     for (let i = 0; i < C.ARMY; i++) this.recruit(this.home, i);
-    for (const b of this.bells) this.garrison(b);
+    for (const b of this.bells) this.garrison(b, 5);
     this.pickets();
     this.enter(C.TRIUMPH);
     this.stageT = C.TRIUMPH_TIME - 5;
@@ -111,11 +113,37 @@ export class Game {
     return i;
   }
 
-  garrison(b) {
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * 6.28 + 0.4, p = standNear(b.x + Math.cos(a) * 4.6, b.z + Math.sin(a) * 4.6);
-      this.add(SQUAD[i], p.x, p.z, { post: p, yaw: a, st: S_RISE, t: 1.2 + i * 0.2 });
+  /** n fresh soldiers around a bell. */
+  garrison(b, n) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.28 + 0.4, p = standNear(b.x + Math.cos(a) * 4.6, b.z + Math.sin(a) * 4.6);
+      this.add(SQUAD[i % 5], p.x, p.z, { post: p, bell: b.i, yaw: a, st: S_RISE, t: 1.2 + i * 0.2 });
     }
+  }
+
+  /** The soldiers who hold a bell. */
+  guards(b) { return this.units.filter((u) => u.post && u.bell === b.i); }
+
+  /** The rung bell that somebody could be posted at from here, while there is still a choice. */
+  postAt(at) {
+    if (this.turned || this.stage !== C.CONQUEST) return null;
+    return this.bells.find((b) => b.i !== CHOIR && b.open === 3 && dist(b, at) < C.POST_REACH) ?? null;
+  }
+
+  /** Whoever stands at that place comes along again; if nobody does, the closest follower stays there. */
+  station(p, b, at) {
+    const there = this.guards(b).filter((u) => dist(u.post, at) < 1.5).sort((x, y) => dist(x.post, at) - dist(y.post, at))[0];
+    if (there) {
+      there.post = null;
+      there.bell = undefined;
+      there.slot = this.freeSlot();
+      this.tell('post', { id: p.id, x: r2(at.x), z: r2(at.z), on: 0, n: this.guards(b).length });
+      return;
+    }
+    const full = this.guards(b).length >= C.POST_MOST;
+    const u = full ? null : this.units.filter((v) => isCast(v.kind) && v.kind !== UMBER && !v.post && !floored(v)).sort((x, y) => dist(x, at) - dist(y, at))[0];
+    if (u) { u.post = at; u.bell = b.i; }
+    this.tell('post', { id: p.id, x: r2(at.x), z: r2(at.z), on: u ? 1 : -1, n: this.guards(b).length });
   }
 
   pickets() {
@@ -364,8 +392,10 @@ export class Game {
     if (this.stage > C.CONQUEST) return;
     if (p.order) p.order = null;
     else {
-      const d = clamp(cmd.d || 11, 4, 17), a = p.yaw, far = reach(p.b.x, p.b.z, Math.cos(a), Math.sin(a), d);
+      const d = clamp(cmd.d || (this.postAt(p.b) ? 5 : 11), 2, 17), a = p.yaw, far = reach(p.b.x, p.b.z, Math.cos(a), Math.sin(a), d);
       const at = standNear(p.b.x + Math.cos(a) * (far - 0.6), p.b.z + Math.sin(a) * (far - 0.6));
+      const bell = this.postAt(at);
+      if (bell) { this.station(p, bell, at); return; }
       p.order = { ...at, field: new Field().aim([at]) };
     }
     this.tell('order', { id: p.id, at: p.order ? [r2(p.order.x), r2(p.order.z)] : null });
@@ -594,7 +624,7 @@ export class Game {
   think(u, k) {
     if (u.st === S_WINDUP) return;
     const hunting = u.hunting || u.kind === CANTOR || u.kind === UMBER;
-    u.target = this.pick(u, hunting && (this.turned || !isCast(u.kind)) ? 200 : k.see);
+    u.target = this.pick(u, hunting && u.raid === undefined && (this.turned || !isCast(u.kind)) ? 200 : u.raid === undefined ? k.see : 10);
     u.clear = !!u.target && dist(u, u.target) < 24 && sees(u, u.target);
     if (this.turned && u.post) {
       if (u.target && (u.clear || dist(u, u.target) < 8)) this.alert(u);
@@ -634,13 +664,13 @@ export class Game {
     if (u.kind === CANTOR) return this.cantor(u, k);
     if (u.kind === SPITTER) {
       if (this.busy(u, k, () => o && this.lob(u, o, 1.7, k.dmg, 1.15, true))) return null;
-      if (!o) return null;
+      if (!o) return this.toRaid(u);
       const d = dist(u, o);
       if (d < k.reach && u.clear) { if (u.cool <= 0) this.windup(u, k); return d < 6 ? [(u.x - o.x) / d, (u.z - o.z) / d] : null; }
       return this.walk(u, o, this.toAnyone);
     }
     if (this.busy(u, k, () => this.melee(u, k))) return null;
-    if (!o) return null;
+    if (!o) return this.toRaid(u);
     const d = dist(u, o) - (o.r || C.RADIUS);
     if (d < k.reach && u.cool <= 0) { this.windup(u, k); return null; }
     if (d < k.reach * 0.7) return null;
@@ -649,6 +679,9 @@ export class Game {
     const sway = Math.sin(this.tick * 0.2 + u.id) * 0.7; // skitters come in zigzags
     return [to[0] - to[1] * sway, to[1] + to[0] * sway];
   }
+
+  /** Those who came for a bell go there when nobody is in their way. */
+  toRaid(u) { return u.raid === undefined ? null : this.walk(u, this.bells[u.raid], this.toBell[u.raid], 2.5); }
 
   cantor(u, k) {
     const o = u.target;
@@ -936,9 +969,9 @@ export class Game {
 
     if (choir.open === 0 && hold.open === 3 && nests.open === 3) {
       choir.open = 1;
-      this.pickets();
-      this.say('pickets');
+      if (!this.picketed) { this.picketed = true; this.pickets(); this.say('pickets'); }
     }
+    if (!choir.met) for (const b of [hold, nests]) if (b.open === 3) this.raid(b);
     if (choir.open === 1) {
       const boss = this.units.find((u) => u.kind === CANTOR);
       choir.busy = !!boss;
@@ -966,8 +999,31 @@ export class Game {
     }
   }
 
+  /** The Hush want their bells back, and get one that nobody defends. */
+  raid(b) {
+    b.raidT -= DT;
+    if (b.raidT <= 0) {
+      b.raidT = C.RAID_EVERY;
+      this.wave(b, C.RAID_SIZE + C.RAID_GROWS * b.raids++ + 2 * (this.players.size - 1), 99, { raid: b.i });
+      this.tell('raid', { i: b.i });
+      this.say('raid');
+    }
+    const foes = this.units.filter((u) => u.raid === b.i);
+    b.raided = foes.length > 0;
+    const held = this.guards(b).length > 0 || this.standing().some((p) => dist(p.b, b) < C.POST_REACH);
+    b.fall = !held && foes.some((u) => dist(u, b) < 6) ? b.fall + DT / C.FALL_TIME : Math.max(0, b.fall - DT / C.FALL_TIME);
+    if (b.fall < 1) return;
+    Object.assign(b, { open: 2, fall: 0, ring: 0, raided: false });
+    this.bells[CHOIR].open = 0;
+    const other = this.bells.find((q) => q.i !== b.i && q.i !== CHOIR && q.open === 3);
+    this.home = other ? this.beside(other.i) : { ...LANDING_SPOT };
+    this.tell('fell', { i: b.i });
+    this.said.delete('fell');
+    this.say('fell');
+  }
+
   /** The Hush come out of the fog around a place. */
-  wave(at, n, most) {
+  wave(at, n, most, more) {
     const live = this.units.filter((u) => !isCast(u.kind) && u.st !== S_ASLEEP).length;
     n = Math.min(n, most - live);
     const a = this.roll() * 6.28;
@@ -975,7 +1031,7 @@ export class Game {
       const t = a + (this.roll() - 0.5) * 1.6, d = 17 + this.roll() * 6, p = standNear(at.x + Math.cos(t) * d, at.z + Math.sin(t) * d);
       if (this.toAnyone.far(p.x, p.z) < 0) continue;
       const r = this.roll();
-      this.add(r < 0.08 ? SPITTER : r < 0.36 ? SKITTER : WADER, p.x, p.z, { st: S_RISE, t: 0.8, hunting: true });
+      this.add(r < 0.08 ? SPITTER : r < 0.36 ? SKITTER : WADER, p.x, p.z, { st: S_RISE, t: 0.8, hunting: true, ...more });
     }
   }
 
@@ -986,14 +1042,18 @@ export class Game {
     this.home = this.beside(b.i);
     this.tell('bell', { i: b.i, x: b.x, z: b.z });
     for (const u of this.units.filter((v) => !isCast(v.kind) && v.kind !== NEST && dist(v, b) < 28)) this.hurt(u, 999, null, angleTo(b, u));
-    this.garrison(b);
-    if (b.i === CHOIR) this.enter(C.TRIUMPH);
-    else { this.say(`bell${b.i}`); this.musterT = 9; }
+    if (b.i === CHOIR) { this.enter(C.TRIUMPH); return; }
+    this.garrison(b, Math.max(0, C.POST_START - this.guards(b).length));
+    b.raidT = C.RAID_FIRST;
+    this.say(`bell${b.i}`);
+    this.say('post');
+    this.musterT = 9;
   }
 
   betray() {
     this.enter(C.ESCAPE);
     this.turned = true;
+    this.answer = Math.round(this.bells.reduce((n, b) => n + this.guards(b).length, 0) * C.ANSWER); // your own posts answer the ninth bell
     this.tollT = 0;
     this.shots = [];
     this.lobs = [];
@@ -1030,7 +1090,7 @@ export class Game {
       this.tollT = 0;
       this.tolls++;
       this.tell('gong', { n: this.tolls });
-      this.squad(4 + Math.min(5, this.tolls) + 2 * (this.players.size - 1));
+      this.squad(2 + Math.min(5, this.tolls) + this.answer + 2 * (this.players.size - 1));
     }
     if (!this.met && up.some((p) => this.toShip.far(p.b.x, p.b.z) < 34)) {
       this.met = true;

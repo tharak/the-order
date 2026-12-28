@@ -342,6 +342,12 @@ function happen(v, e) {
     case 'lost': if (mine && playing) hud.big('You are lost', '', 4); break;
     case 'get': s?.get(e.what); fx.spark(e.x, 0.6, e.z, 12, e.what === 0 ? 0xff7060 : 0xffd080, { speed: 3, up: 5, t: 0.5 }); if (mine && playing && e.what === C.RELIC) hud.big(`${C.RELIQUARY} seals`, '', 1.4); break;
     case 'order': if (mine) s?.order(); break;
+    case 'post':
+      fx.ring(e.x, e.z, 1.6, e.on < 0 ? 0x9a8a80 : 0xffcf70, 0.5);
+      if (mine) { s?.order(); if (playing) hud.big('', e.on > 0 ? `${e.n} posted here` : e.on ? (e.n >= C.POST_MOST ? 'No room for more' : 'Nobody left to post') : `Called back, ${e.n} stay`, 1.4); }
+      break;
+    case 'raid': if (playing) hud.big('', `The Hush attack the ${['harbour', 'kiln'][e.i]} bell`, 2.4); break;
+    case 'fell': if (playing) hud.big(`The ${['harbour', 'kiln'][e.i]} bell has fallen`, 'Ring it again', 3); break;
     case 'silence': if (mine && playing) { s.silence(); hud.big('', 'Nobody answers.', 1.6); } break;
     case 'say': if (playing) hud.say(e.k); break;
     case 'roar': s?.roar(pos); fx.shake = Math.max(fx.shake, 0.8); if (playing) hud.big('The Cantor', '', 2.4); break;
@@ -666,7 +672,7 @@ function project(x, z) {
 function marks(v, snap) {
   const out = [], far = (x, z) => `${Math.round(Math.hypot(x - v.at.x, z - v.at.z))} m`;
   if (snap.stage === C.CONQUEST) {
-    snap.bells.forEach((b, i) => { if (b[0] === 1 || b[0] === 2) out.push({ x: BELLS[i].x, z: BELLS[i].z, color: '#f0d9a8', text: `${['Harbour', 'Kilns', 'Chapel'][i]} ${far(BELLS[i].x, BELLS[i].z)}` }); });
+    snap.bells.forEach((b, i) => { if (b[0] === 1 || b[0] === 2 || b[5]) out.push({ x: BELLS[i].x, z: BELLS[i].z, color: '#f0d9a8', text: `${b[5] ? 'Raid: ' : ''}${['Harbour', 'Kilns', 'Chapel'][i]} ${far(BELLS[i].x, BELLS[i].z)}` }); });
     if (snap.bells[1][3]) for (const u of snap.units) if (u[1] === C.NEST) out.push({ x: u[2], z: u[3], color: '#bfeeda', text: 'Nest' });
   } else if (snap.stage === C.ESCAPE) {
     out.push({ x: SHIP.x, z: SHIP.z, color: '#ffd98a', text: `Ship ${far(SHIP.x, SHIP.z)}` });

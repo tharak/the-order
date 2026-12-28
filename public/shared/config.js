@@ -88,6 +88,16 @@ export const S_STAND = 0, S_WALK = 1, S_WINDUP = 2, S_STRIKE = 3, S_STUN = 4, S_
 export const ARMY = 11; // and one more for each warden
 export const HOLD_RADIUS = 8;
 export const HOLD_TIME = 42;
+// The posts at the harbour and kiln bells. The wardens choose who stays: a weak post can lose its bell
+// to the Hush, and a strong one is in the way once the Cast have turned.
+export const POST_START = 2; // stay by themselves
+export const POST_MOST = 8;
+export const POST_REACH = 13; // how far from its bell a soldier can be posted
+export const RAID_FIRST = 14; // seconds from ringing a bell until the Hush come for it, and then
+export const RAID_EVERY = 26;
+export const RAID_SIZE = 7;
+export const RAID_GROWS = 2; // more each time
+export const FALL_TIME = 10; // how long they need at a bell that nobody defends
 export const RING_REACH = 3.4;
 export const RING_TIME = 1.5;
 export const TRIUMPH_TIME = 9;
@@ -95,6 +105,7 @@ export const ORDER_TIME = 5.5;
 
 // --- stage two: the escape
 export const TOLL_EVERY = 13; // seconds between tolls, each of which sends another squad
+export const ANSWER = 0.5; // hunters more in each squad for every soldier posted at a bell when the Cast turned
 export const CASTOFF_TIME = 20;
 export const SHIP_REACH = 7;
 export const MAX_HUNTERS = 30; // and 8 more for each warden after the first
